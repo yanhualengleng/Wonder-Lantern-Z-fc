@@ -162,7 +162,8 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
         'get': 128, 'cas': 96, 'open': 192, 'ensure': 768, 'labels': 1024, 'render': 640,
         'action': 1024, 'row': 256, 'getter': 384, 'route': 320, 'setup_init': 128,
         'show_error': 192, 'dismiss_error': 96, 'page_return': 96, 'touch_page': 48,
-        'autolut_get': 96, 'autolut_labels': 320, 'autolut_action': 256,
+        'autolut_get': 96, 'autolut_labels': 320, 'autolut_page_labels': 384,
+        'autolut_open': 160, 'autolut_action': 256,
         'autolut_restore': 640, 'autolut_save': 640, 'autolut_close': 128,
     }
     from . import config_store

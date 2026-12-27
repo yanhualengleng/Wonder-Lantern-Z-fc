@@ -5,7 +5,8 @@ STOCK_SLOTS = frozenset((*range(14), *range(20, 25), 26, 30, 31, 40, 59, 70, *ra
                          *range(79, 83), *range(84, 90), *range(100, 115), 177, *range(190, 200), 215))
 BLOCKS = dict(
     sound_group=(117, 1), zebra=(118, 7), stamp=(126, 19), sound=(145, 28),
-    nef=(178, 9), modules=(216, 8), video=(224, 11), aspect=(235, 17), portrait=(200, 11),
+    nef=(178, 9), modules=(216, 8), video=(224, 9), aspect=(235, 17), portrait=(200, 11),
+    autolut_root=(233, 1), autolut_value=(234, 1),
     gyro=(41, 13), trk3d=(60, 7), afcol=(32, 7),
     grain=(90, 9), plut=(54, 5), plut_st=(14, 2),
     fnkey=(16, 3), fnkey2=(27, 3), fnkey3=(75, 2), fnkey4=(115, 1),

@@ -6,19 +6,21 @@ import struct
 
 from ...assembly import assemble, constant as c, invoke as n
 from ...host.photo_lut import SLOTS
-from ..menu.slots import shared
+from ..menu.slots import BLOCKS, shared
+from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top
 from .auto_lut_config import AutoLutConfig
 from .auto_lut_rules import Scene
 
 PAGE_INDEX = 977
 SCENES = tuple(Scene)
 ROWS = 1 + len(SCENES)
-# No free dedicated text-slot block remains (slots.py is full to 299), so this
-# page shares the choice6 pool like plut/plutst/skin. Pool layout:
-# title, six row slots, six mark slots. ROOT/CURRENT reuse the title slot
-# (as photo_lut_ui does) until a dedicated block is verified on camera.
+# Row labels/marks share the choice6 pool like plut/plutst/skin (slots.py is
+# otherwise full to 299). ROOT/CURRENT must be dedicated slots because the
+# global menu refresh writes them; they take the two slots the video block
+# reserved beyond its 3-row page (224+9, 224+10). Unverified on camera.
 _POOL = shared('choice6', 'autolut')
-TITLE_SLOT = ROOT_SLOT = CURRENT_SLOT = _POOL[0]
+TITLE_SLOT = _POOL[0]
+ROOT_SLOT, CURRENT_SLOT = BLOCKS['autolut_root'][0], BLOCKS['autolut_value'][0]
 LABEL_SLOT = _POOL[1]
 LABEL_SLOTS = tuple(_POOL[1:1 + ROWS])
 MARK_SLOT = _POOL[1 + ROWS]
@@ -28,7 +30,8 @@ ROW_SLOTS = tuple(zip(LABEL_SLOTS, VALUE_SLOTS))
 MODES = ('off', 'recommend', 'auto')
 MODE_TEXT = ('关', '推荐', '自动')
 SCENE_TEXT = tuple(scene.value for scene in SCENES)
-SIZES = dict(autolut_get=96, autolut_labels=320, autolut_action=256,
+SIZES = dict(autolut_get=96, autolut_labels=320, autolut_page_labels=384,
+             autolut_open=160, autolut_action=256,
              autolut_restore=640, autolut_save=640, autolut_close=128)
 MAGIC = 0x31554157
 TITLE = '自动照片 LUT'
@@ -77,17 +80,21 @@ def prepare(plan, f, resources, allocation_size):
         f[name] = plan.alloc(bytes(size))
     page_offset, state_offset = allocation_size, allocation_size + 44
     path = plan.alloc(b'A:\\ZFC\\WL.CFG\0')
-    title = resources.alloc(TITLE, (TITLE, 'Auto photo LUT'))
+    title = resources.alloc('Auto photo LUT', (TITLE, TITLE))
+    label_pairs = (('Mode', '模式'), ('Portrait', '人像'), ('Contrast', '高反差'),
+                   ('Dark', '暗调'), ('Wide', '广角'), ('General', '通用'))
     labels = plan.alloc(struct.pack('<6I', *(
-        resources.alloc(s) for s in ('模式', *SCENE_TEXT))))
-    modes = plan.alloc(struct.pack('<3I', *(resources.alloc(s) for s in MODE_TEXT)))
+        resources.alloc(en, (zh, zh)) for en, zh in label_pairs)))
+    mode_pairs = (('Off', '关'), ('Recommend', '推荐'), ('Auto', '自动'))
+    modes = plan.alloc(struct.pack('<3I', *(
+        resources.alloc(en, (zh, zh)) for en, zh in mode_pairs)))
     values = plan.alloc(struct.pack('<17I', *(resources.alloc(s) for s in SLOTS)))
     call = lambda name: n(f[name])
     from ..sound.settings import settings_code
     persistence = settings_code(
         f, path, state_get='autolut_get', close='autolut_close', magic=MAGIC,
         enabled_offset=0, selected_offset=4, fd_offset=8,
-        enabled_max=2, selected_max=0x1FFFFFF,
+        enabled_max=2, selected_max=0x2000000,
         load_sound=False, restore_enabled=True,
     )
     codes = {new: persistence[old] for old, new in (
@@ -96,13 +103,18 @@ def prepare(plan, f, resources, allocation_size):
     codes['autolut_get'] = f'''push {{r4,lr}};{call('get')}cmp r0,#0;beq done;
         {c('r1', state_offset)}add r0,r0,r1;done:pop {{r4,pc}};'''
     codes.update({
-        'autolut_labels': f'''push {{r4-r7,lr}};{c('r0', title)}movs r1,#{TITLE_SLOT};movs r2,#0;{call('text')}
+        'autolut_labels': f'''push {{r4,lr}};{c('r0', title)}{c('r1', ROOT_SLOT)};movs r2,#0;{call('text')}
+            {call('autolut_get')}movs r4,#0;cmp r0,#0;beq ready;ldr r4,[r0];cmp r4,#2;it hi;movhi r4,#0;
+            ready:{c('r0', modes)}ldr r0,[r0,r4,lsl #2];{c('r1', CURRENT_SLOT)};movs r2,#0;{call('text')}
+            movs r0,#0;pop {{r4,pc}};''',
+        'autolut_page_labels': f'''push {{r4-r7,lr}};{c('r0', title)}{c('r1', TITLE_SLOT)};movs r2,#0;{call('text')}
+            {c('r0', title)}{c('r1', ROOT_SLOT)};movs r2,#0;{call('text')}
             {call('autolut_get')}mov r4,r0;movs r5,#0;movs r6,#0;
-            row:{c('r0', labels)}ldr r0,[r0,r5,lsl #2];add r1,r5,#{LABEL_SLOT};movs r2,#0;{call('text')}
+            row:{c('r0', labels)}ldr r0,[r0,r5,lsl #2];{c('r1', LABEL_SLOT)}add r1,r1,r5;movs r2,#0;{call('text')}
             movs r7,#0;cmp r4,#0;beq put;cmp r5,#0;bne scene_read;ldr r7,[r4];b put;
             scene_read:subs r0,r5,#1;movs r1,#5;mul r0,r1,r0;ldr r1,[r4,#4];lsr r7,r1,r0;and r7,r7,#31;
             put:cmp r5,#0;bne slot;{c('r0', modes)}ldr r0,[r0,r7,lsl #2];b val;
-            slot:{c('r0', values)}ldr r0,[r0,r7,lsl #2];val:ldr r1,={list(LABEL_SLOTS)!r};mov r2,r5,lsl #2;ldr r1,[r1,r2];movs r2,#0;{call('text')}
+            slot:{c('r0', values)}ldr r0,[r0,r7,lsl #2];val:{c('r1', LABEL_SLOT)}add r1,r1,r5;movs r2,#0;{call('text')}
             adds r5,#1;cmp r5,#{ROWS};blo row;movs r0,#0;pop {{r4-r7,pc}};''',
         'autolut_action': f'''push {{r4-r7,lr}};mov r4,r0;ldrh r5,[r4,#22];ldrh r0,[r4,#24];add r5,r5,r0;
             {call('autolut_get')}cmp r0,#0;beq done;mov r6,r0;cmp r5,#0;bne slot;
@@ -111,14 +123,27 @@ def prepare(plan, f, resources, allocation_size):
             ldr r0,[r6,#4];ands r0,r0,r3;mvns r3,r3;ands r1,r1,r3;lsr r0,r0,r2;adds r0,#1;
             cmp r0,#17;blo store;movs r0,#0;store:lsl r0,r0,r2;orrs r1,r0;str r1,[r6,#4];
             save:dmb ish;{call('autolut_save')}cmp r0,#1;beq refresh;mov r0,r4;{call('show_error')}b done;
-            refresh:{call('autolut_labels')}mov r0,r4;{call('page_return')}done:movs r0,#0;pop {{r4-r7,pc}};''',
+            refresh:{call('autolut_page_labels')}mov r0,r4;{call('page_return')}done:movs r0,#0;pop {{r4-r7,pc}};''',
     })
+    codes['autolut_open'] = f'''push {{r4,lr}};{call('ensure')}cmp r0,#0;beq done;{list_top(page_offset)}
+        {call('autolut_page_labels')}movs r0,#2;{c('r1', PAGE_INDEX)}{n(UI_OPEN_PAGE)}
+        {call('get')}{c('r1', page_offset)}add r0,r0,r1;
+        AUTOLUT_IDS;ldr r1,[r1];{n(UI_FOCUS_ROW)}
+        done:movs r0,#0;pop {{r4,pc}};'''
     return dict(page_offset=page_offset, state_offset=state_offset, allocation_size=state_offset + 16, codes=codes)
 
 
-def finish(plan, f, extension, _identifiers):
+def finish(plan, f, extension, identifiers):
+    ids = plan.alloc(struct.pack(f'<{ROWS}I', *identifiers))
+    extension['codes']['autolut_open'] = extension['codes']['autolut_open'].replace(
+        'AUTOLUT_IDS;', c('r1', ids))
     for name, source in extension['codes'].items():
-        plan.put(f[name], assemble(source, f[name], SIZES[name]))
+        try:
+            plan.put(f[name], assemble(source, f[name], SIZES[name]))
+        except Exception:
+            print('autolut assemble failed:', name)
+            print(source)
+            raise
     plan.features['auto_photo_lut_menu'] = dict(page_index=PAGE_INDEX, tag='WAU1', slots=list(SLOTS))
 
 
