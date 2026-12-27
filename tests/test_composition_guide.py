@@ -7,6 +7,10 @@ from zfc_extensions.features.photo import composition_guide_logic as logic
 
 
 class CompositionGuideTests(unittest.TestCase):
+    def test_degrade_timing_constants(self):
+        self.assertEqual(guide.RECOVERY_MS, 150)
+        self.assertEqual(logic.DEGRADE_HOLD_MS, 750)
+
     def test_preset_resolution(self):
         selected, features = build.resolve_presets('composition-guide')
         self.assertEqual(selected, ['composition-guide'])

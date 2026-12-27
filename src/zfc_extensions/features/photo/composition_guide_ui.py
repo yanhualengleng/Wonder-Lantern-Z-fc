@@ -18,6 +18,7 @@ LABEL_SLOTS = tuple(_POOL[1:5])
 MARK_SLOTS = tuple(_POOL[5:9])
 ROOT_SLOT, CURRENT_SLOT = BLOCKS['compguide_root'][0], BLOCKS['compguide_value'][0]
 MAGIC = 0x31474357  # WCG1
+RECOVERY_MS = 150
 TITLE = 'Composition guide'
 LABEL_PAIRS = (('Guide: Off', '构图线：关'), ('Guide: On', '构图线：开'),
                ('Target: Thirds', '目标：三分法'), ('Target: Center', '目标：中心'),
@@ -31,7 +32,7 @@ GHOST_BUFFER_OFFSET = 16 + 192
 SIZES = dict(compguide_get=96, compguide_labels=256, compguide_page_labels=448,
              compguide_open=256, compguide_action=448, compguide_save=640,
              compguide_restore=192, compguide_restore_cfg=640, compguide_close=128,
-             compguide_ghost_load=1024, compguide_draw=4096)
+             compguide_ghost_load=1024, compguide_draw=8192)
 
 
 def prepare(plan, f, resources, allocation_size):
@@ -112,8 +113,9 @@ def prepare(plan, f, resources, allocation_size):
         geti, seti = plan.profile.natives['vg_geti'], plan.profile.natives['vg_seti']
         blend, blend_src = plan.profile.data['vg_blend'], plan.profile.data['vg_blend_src']
         ms_clock = plan.profile.data['ms_clock']; table = 0xC2597990
-        # Runtime map: seq 0, last_ms 4, status 8, count 12, noface 20, geom_ms 16,
-        # faces[4] 24..87, target x/y 88/92, aligned 96, ghost_status 128, reserved 132..191.
+        # Runtime map: seq 0, last_ms 4, status 8, count 12, geom_ms 16, noface 20,
+        # faces[4] 24..87, target x/y 88/92, aligned 96, last_valid 100, valid_since 104,
+        # level 108, previous center 112/116, velocity 120/124, ghost_status 128.
         plan.put(draw, assemble(f'''push {{r4-r11,lr}};sub sp,#32;{call('compguide_get')}cmp r0,#0;beq done;mov r4,r0;ldr r5,[r4];
             tst r5,#9;beq done;str r5,[sp,#8];add r9,r4,#16;
             {c('r0', blend)}movs r1,#0;{n(geti)}str r0,[sp,#0];{c('r0', blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
@@ -140,17 +142,17 @@ def prepare(plan, f, resources, allocation_size):
             face_copy:cmp r5,r6;bhs copy_done;ldrsh r0,[r4,#0x3a];cmp r0,#0;ble face_center;ldrsh r0,[r4,#0x36];movw r12,#{logic.X_MUL};mul r0,r12;asrs r0,r0,#8;adds r0,#{logic.X_ADD};ldrsh r2,[r4,#0x38];movw r12,#{logic.Y_MUL};mul r2,r12;asrs r2,r2,#8;adds r2,#{logic.Y_ADD};movs r3,#{logic.EYE_HALF};movs r8,#1;b face_store;
             face_center:ldrsh r0,[r4,#6];movw r12,#{logic.X_MUL};mul r0,r12;asrs r0,r0,#8;adds r0,#{logic.X_ADD};ldrsh r2,[r4,#8];movw r12,#{logic.Y_MUL};mul r2,r12;asrs r2,r2,#8;adds r2,#{logic.Y_ADD};ldrsh r3,[r4,#10];movw r12,#{logic.FACE_HALF_MUL};mul r3,r12;asrs r3,r3,#8;adds r3,#{logic.FACE_HALF_ADD};movs r8,#0;
             face_store:add r12,r9,#24;add r12,r12,r5,lsl #4;strh r0,[r12];strh r2,[r12,#2];strh r3,[r12,#4];strh r8,[r12,#6];add r4,#0x40;adds r5,#1;b face_copy;
-            copy_done:ldr r5,[r9,#12];cmp r5,#1;bhi draw_multi;ldr r0,[r9,#16];subs r0,r10,r0;cmp r0,#{logic.GEOMETRY_INTERVAL_MS};blo draw_single;str r10,[r9,#16];add r4,r9,#24;ldrh r0,[r4];ldrh r1,[r4,#2];
+            copy_done:ldr r5,[r9,#12];cmp r5,#1;bhi draw_multi;str r10,[r9,#100];ldr r0,[r9,#108];cmp r0,#1;beq recovery_ready;ldr r0,[r9,#104];cmp r0,#0;bne recovery_check;str r10,[r9,#104];b static_done;recovery_check:ldr r0,[r9,#104];subs r0,r10,r0;cmp r0,#{RECOVERY_MS};blo static_done;movs r0,#1;str r0,[r9,#108];recovery_ready:ldr r0,[r9,#16];subs r0,r10,r0;cmp r0,#{logic.GEOMETRY_INTERVAL_MS};blo draw_single;cmp r0,#0;ble draw_single;mov r11,r0;add r4,r9,#24;ldrh r0,[r4];ldrh r1,[r4,#2];ldr r2,[r9,#112];cmp r2,#0;bne vel_x;ldr r2,[r9,#116];cmp r2,#0;bne vel_x;movs r2,#0;str r2,[r9,#120];str r2,[r9,#124];b vel_done;vel_x:ldr r2,[r9,#112];subs r2,r0,r2;movs r3,#100;mul r2,r3,r2;sdiv r2,r2,r11;cmp r2,#72;ble vx_low;movs r2,#72;vx_low:cmp r2,#-72; bge vx_done;movs r2,#0;subs r2,#72;vx_done:str r2,[r9,#120];ldr r2,[r9,#116];subs r2,r1,r2;movs r3,#100;mul r2,r3,r2;sdiv r2,r2,r11;cmp r2,#72;ble vy_low;movs r2,#72;vy_low:cmp r2,#-72;bge vy_done;movs r2,#0;subs r2,#72;vy_done:str r2,[r9,#124];vel_done:str r0,[r9,#112];str r1,[r9,#116];str r10,[r9,#16];
             ldr r2,[sp,#8];lsr r2,r2,#1;ands r2,r2,#3;cmp r2,#1;beq target_center;cmp r2,#2;beq target_golden;movw r2,#360;cmp r0,r2;bls tx240;movw r2,#480;b tx_done;tx240:movs r2,#240;tx_done:str r2,[r9,#88];movs r2,#240;cmp r1,r2;bls ty160;movw r2,#320;b ty_done;ty160:movs r2,#160;ty_done:str r2,[r9,#92];b target_ready;
             target_center:movw r2,#360;str r2,[r9,#88];movs r2,#240;str r2,[r9,#92];b target_ready;
             target_golden:movw r2,#360;cmp r0,r2;bls gx275;movw r2,#445;b gx_done;gx275:movw r2,#275;gx_done:str r2,[r9,#88];movs r2,#240;cmp r1,r2;bls gy183;movw r2,#297;b gy_done;gy183:movw r2,#183;gy_done:str r2,[r9,#92];
             target_ready:ldr r2,[r9,#88];subs r2,r0,r2;it lt;rsblt r2,r2,#0;ldr r3,[r9,#92];subs r3,r1,r3;it lt;rsblt r3,r3,#0;cmp r2,#36;bhi dev_enter;cmp r3,#24;bhi dev_enter;cmp r2,#21;blo dev_align;cmp r3,#14;bhs draw_single;dev_align:movs r0,#1;str r0,[r9,#96];b draw_single;dev_enter:movs r0,#0;str r0,[r9,#96];
             draw_single:ldr r0,[r9,#88];cmp r0,#0;beq static_done;ldr r0,[r9,#96];cmp r0,#0;beq colour_warn;{c('r7',0xFF00BBAA)}b colour_done;colour_warn:{c('r7',0xFFFFCC00)}colour_done:
             ldr r0,[r9,#88];subs r0,#6;ldr r1,[r9,#92];subs r1,#6;movs r2,#12;movs r3,#2;bl rect_line;ldr r0,[r9,#88];subs r0,#6;ldr r1,[r9,#92];adds r1,#4;movs r2,#12;movs r3,#2;bl rect_line;ldr r0,[r9,#88];subs r0,#6;ldr r1,[r9,#92];subs r1,#4;movs r2,#2;movs r3,#8;bl rect_line;ldr r0,[r9,#88];adds r0,#4;ldr r1,[r9,#92];subs r1,#4;movs r2,#2;movs r3,#8;bl rect_line;movs r5,#0;bl corner_marks;add r4,r9,#24;ldrh r1,[r4,#2];ldrh r2,[r4,#4];subs r1,r1,r2;cmp r1,#24;blo headroom;cmp r1,#96;bls static_done;headroom:{c('r7',0xFFFFCC00)}movw r0,#320;movs r1,#4;movs r2,#80;movs r3,#4;bl rect_line;b static_done;
-            draw_multi:{c('r7',0xFF00BBAA)}movs r5,#0;multi_loop:cmp r5,r6;bhs static_done;bl corner_marks;adds r5,#1;b multi_loop;
-            no_face:movs r0,#1;str r0,[r9,#8];ldr r0,[r9,#20];adds r0,#1;str r0,[r9,#20];cmp r0,#2;bhs clear_dyn;ldr r5,[r9,#12];cmp r5,#1;beq draw_single;cmp r5,#1;bhi multi_cached;b static_done;multi_cached:mov r6,r5;cmp r6,#4;bls draw_multi;movs r6,#4;b draw_multi;
-            unavailable:movs r0,#0;str r0,[r9,#8];str r0,[r9,#20];ldr r0,[r9,#16];cmp r0,#0;beq clear_dyn;subs r0,r10,r0;movw r1,#{logic.SNAPSHOT_MAX_AGE_MS};cmp r0,r1;bhi clear_dyn;ldr r5,[r9,#12];cmp r5,#1;beq draw_single;cmp r5,#1;bhi multi_cached;b static_done;
-            clear_dyn:movs r0,#0;str r0,[r9,#12];str r0,[r9,#88];
+            draw_multi:movs r0,#2;str r0,[r9,#108];movs r0,#0;str r0,[r9,#104];str r10,[r9,#100];{c('r7',0xFF00BBAA)}movs r5,#0;multi_loop:cmp r5,r6;bhs static_done;bl corner_marks;adds r5,#1;b multi_loop;
+            no_face:movs r0,#1;str r0,[r9,#8];ldr r0,[r9,#20];adds r0,#1;str r0,[r9,#20];b degrade_check;
+            unavailable:movs r0,#0;str r0,[r9,#8];ldr r0,[r9,#20];adds r0,#1;str r0,[r9,#20];degrade_check:ldr r0,[r9,#108];cmp r0,#1;bne clear_dyn;ldr r0,[r9,#100];cmp r0,#0;beq clear_dyn;subs r1,r10,r0;movw r2,#{logic.DEGRADE_HOLD_MS};cmp r1,r2;bhi clear_dyn;ldr r0,[r9,#112];ldr r2,[r9,#120];mul r2,r1,r2;movs r3,#100;sdiv r2,r2,r3;adds r0,r0,r2;cmp r0,#0;bge pred_x_hi;movs r0,#0;pred_x_hi:movw r2,#720;cmp r0,r2;ble pred_y;mov r0,r2;pred_y:ldr r2,[r9,#116];ldr r3,[r9,#124];mul r3,r1,r3;movs r12,#100;sdiv r3,r3,r12;adds r2,r2,r3;cmp r2,#0;bge pred_y_hi;movs r2,#0;pred_y_hi:movw r3,#480;cmp r2,r3;ble pred_store;mov r2,r3;pred_store:add r3,r9,#24;strh r0,[r3];strh r2,[r3,#2];b draw_single;
+            clear_dyn:movs r0,#0;str r0,[r9,#108];str r0,[r9,#104];str r0,[r9,#12];str r0,[r9,#88];
             static_done:{c('r0',blend)}ldr r1,[sp,#0];{c('r2',1)}{n(seti)}{c('r0',blend_src)}ldr r1,[sp,#4];{c('r2',1)}{n(seti)}done:add sp,#32;pop {{r4-r11,pc}};
             corner_marks:push {{r5,lr}};add r4,r9,#24;add r4,r4,r5,lsl #4;ldrh r0,[r4];ldrh r1,[r4,#2];ldrh r2,[r4,#4];sub r0,r0,r2;sub r1,r1,r2;movs r2,#12;movs r3,#2;bl rect_line;add r4,r9,#24;ldr r5,[sp];add r4,r4,r5,lsl #4;ldrh r0,[r4];ldrh r1,[r4,#2];ldrh r2,[r4,#4];add r0,r0,r2;subs r0,#12;sub r1,r1,r2;movs r2,#12;movs r3,#2;bl rect_line;add r4,r9,#24;ldr r5,[sp];add r4,r4,r5,lsl #4;ldrh r0,[r4];ldrh r1,[r4,#2];ldrh r2,[r4,#4];sub r0,r0,r2;add r1,r1,r2;subs r1,#2;movs r2,#12;movs r3,#2;bl rect_line;add r4,r9,#24;ldr r5,[sp];add r4,r4,r5,lsl #4;ldrh r0,[r4];ldrh r1,[r4,#2];ldrh r2,[r4,#4];add r0,r0,r2;subs r0,#12;add r1,r1,r2;subs r1,#2;movs r2,#12;movs r3,#2;bl rect_line;pop {{r5,pc}};
             rect_line:push {{lr}};sub sp,#28;str r0,[sp];mov.w r12,#480;sub r12,r12,r1;sub r12,r12,r3;str r12,[sp,#4];str r2,[sp,#8];str r3,[sp,#12];str r7,[sp,#16];movs r0,#0;str r0,[sp,#20];str r0,[sp,#24];mov r0,sp;{n(rect)};add sp,#28;pop {{pc}};
@@ -173,5 +175,6 @@ def finish(plan, f, extension, identifiers):
         file_bytes=FILE_BYTES, payload_bytes=PAYLOAD_BYTES, status_offset=GHOST_STATUS_OFFSET),
         target_modes=list(TARGETS), camera_verified=False,
         page_offset=extension['page_offset'], state_offset=extension['state_offset'],
+        degrade=dict(hold_ms=logic.DEGRADE_HOLD_MS, recovery_ms=RECOVERY_MS),
         ghost_buffer_offset=extension['allocation_size'] - FILE_BYTES,
         functions={k: hex(f[k] | 1) for k in SIZES})
