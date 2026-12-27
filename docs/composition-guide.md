@@ -30,3 +30,6 @@ The page now has four rows: Guide, Target (Thirds/Center/Golden), Ghost and
 Ghost opacity. See [ghost-overlay.md](ghost-overlay.md) for the ghost file
 format, target modes, the 750 ms predicted-hold degrade chain and the updated
 verification checklist. Still experimental, default Off, not camera-verified.
+
+## 跟随对焦目标（2026-12-27，未真机验证）
+Target 第 4 档「跟随对焦」：读已显示 AF 框表（0xC237CF74，个数 0xC237D1FC，传感器 5568x3712）质心映射到 720x480，画过锚点十字线+目标框，锚点 8px 内不移动防抖。AF 框无效时回退单脸眼点/脸中心，再无则静态三分线。idle 单点 AF 下框表是否常驻更新未验证，真机重点看移动对焦点时十字线是否跟随。

@@ -48,3 +48,6 @@ the assembly uses time-based confirmation because callbacks are frequent).
 - Face leaves frame: marks hold/predict ~0.75 s then static only; face
   returns: dynamic marks reappear after a short stable period, no flicker.
 - Menu/playback/EVF/video: no ghost or guide residue.
+
+## 无文件提示（2026-12-27）
+菜单残影行显示状态：开（已加载）/开（无文件）/开（文件无效）/开（未加载）。取景时无有效参考图显示红白提示条。参考图放 SD 卡 ZFC/GHOST/GHOST.RAW（10384 字节）；换文件后菜单里关->开重新加载。随插件包附示例 GHOST.RAW。

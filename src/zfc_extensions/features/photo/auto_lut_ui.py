@@ -34,7 +34,7 @@ MODES = ('off', 'recommend', 'auto')
 MODE_TEXT = ('关', '推荐', '自动')
 SCENE_TEXT = tuple(scene.value for scene in SCENES)
 SIZES = dict(autolut_get=96, autolut_labels=320, autolut_page_labels=448,
-             autolut_open=160, autolut_action=384, autolut_draw=512,
+             autolut_open=160, autolut_action=384, autolut_draw=6144,
              autolut_restore=640, autolut_save=640, autolut_close=128)
 MAGIC = 0x31554157
 TITLE = '自动照片 LUT'
@@ -138,21 +138,87 @@ def prepare(plan, f, resources, allocation_size):
         geti, seti = plan.profile.natives['vg_geti'], plan.profile.natives['vg_seti']
         blend = plan.profile.data['vg_blend']
         blend_src = plan.profile.data['vg_blend_src']
-        plan.put(draw, assemble(f'''push {{r4-r7,lr}};sub sp,#16;{liveview_gate(plan.profile.data)}{call('autolut_get')}cmp r0,#0;beq done;ldr r4,[r0];cmp r4,#0;beq done;cmp r4,#2;bls mode_ok;movs r4,#0;mode_ok:cmp r4,#0;beq done;
-            {c('r0',blend)}movs r1,#0;{n(geti)}str r0,[sp];{c('r0',blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
+        ms_clock = plan.profile.data['ms_clock']
+        plut_get = f.get('plut_get', 0)
+        plut_core_cell = f.get('plut_core_cell', 0)
+        # Runtime (state+16..): last_tick16 last_bright20 cand24 streak28 confirmed32
+        # last_switch36 last_auto40 latch44 dark48 bright52 bright_valid56 last_mode60
+        # Scene: 0 portrait 1 contrast 2 dark 3 wide 4 general; cand/confirmed stored +1.
+        plan.put(draw, assemble(f"""push {{r4-r11,lr}};sub sp,#32;{liveview_gate(plan.profile.data)}{call('autolut_get')}cmp r0,#0;beq done;mov r9,r0;ldr r4,[r9];cmp r4,#1;blo done;cmp r4,#2;bhi done;
+            {c('r0',ms_clock)}ldr r10,[r0];
+            ldr r0,[r9,#60];cmp r0,r4;beq mode_same;str r4,[r9,#60];movs r0,#0;str r0,[r9,#44];str r0,[r9,#28];str r0,[r9,#24];
+            mode_same:ldr r0,[r9,#16];subs r0,r10,r0;movw r1,#250;cmp r0,r1;blo draw_bar;str r10,[r9,#16];
+            # faces kind=1
+            {c('r5',0xC2597990)}ldr r6,[r5,#0x38];cmp r6,#0;blt tick_done;cmp r6,#8;bgt tick_done;movs r7,#0;movs r8,#0;add r5,r5,#0x3c;
+            face_loop:cmp r8,r6;bhs face_done;ldrsh r0,[r5,#4];cmp r0,#1;bne face_next;adds r7,#1;face_next:add r5,#0x40;adds r8,#1;b face_loop;
+            face_done:cmp r7,#0;bhi scene_portrait;
+            # brightness 1Hz
+            ldr r0,[r9,#56];cmp r0,#0;beq bright_sample;ldr r0,[r9,#20];subs r0,r10,r0;movw r1,#1000;cmp r0,r1;blo bright_use;
+            bright_sample:str r10,[r9,#20];bl sample_bright;
+            bright_use:ldr r0,[r9,#56];cmp r0,#0;beq check_wide;
+            ldr r0,[r9,#48];cmp r0,#30;blo check_dark;ldr r0,[r9,#52];cmp r0,#20;bhs scene_contrast;
+            check_dark:ldr r0,[r9,#48];cmp r0,#60;bhs scene_dark;
+            check_wide:{c('r0',0xC2016FF4)}ldrh r0,[r0];cmp r0,#0;beq scene_general;movw r1,#240;cmp r0,r1;bls scene_wide;b scene_general;
+            scene_portrait:movs r5,#0;b candidate;
+            scene_contrast:movs r5,#1;b candidate;
+            scene_dark:movs r5,#2;b candidate;
+            scene_wide:movs r5,#3;b candidate;
+            scene_general:movs r5,#4;
+            candidate:adds r6,r5,#1;ldr r0,[r9,#24];cmp r0,r6;beq streak_up;str r6,[r9,#24];movs r0,#1;str r0,[r9,#28];b tick_done;
+            streak_up:ldr r0,[r9,#28];adds r0,#1;str r0,[r9,#28];
+            ldr r1,[r9,#32];cmp r1,r6;beq tick_done;
+            cmp r1,#1;bne need3;cmp r0,#5;blo tick_done;b confirm;
+            need3:cmp r0,#3;blo tick_done;
+            confirm:str r6,[r9,#32];
+            cmp r4,#2;bne tick_done;
+            ldr r0,[r9,#44];cmp r0,#0;bne tick_done;
+            ldr r0,[r9,#36];subs r0,r10,r0;movw r1,#3000;cmp r0,r1;blo tick_done;
+            # slot for scene r5 from packed config
+            ldr r1,[r9,#4];movs r2,#5;mul r2,r5,r2;lsr r1,r1,r2;and r1,r1,#31;cmp r1,#16;bhi tick_done;mov r8,r1;
+            {n(plut_get) if plut_get else 'movs r0,#0;'}cmp r0,#0;beq tick_done;mov r11,r0;
+            ldr r0,[r11];ldr r1,[r9,#40];cmp r1,#0;beq manual_ok;cmp r0,r1;beq manual_ok;movs r0,#1;str r0,[r9,#44];b tick_done;
+            manual_ok:cmp r0,r8;beq tick_done;
+            str r8,[r11];dmb ish;str r8,[r9,#40];str r10,[r9,#36];
+            {c('r3',plut_core_cell) if plut_core_cell else 'movs r3,#0;'}ldr r3,[r3];cmp r3,#0;beq tick_done;adds r3,#17;mov r0,r11;mov r1,r8;movs r2,#1;blx r3;
+            tick_done:
+            draw_bar:{c('r0',blend)}movs r1,#0;{n(geti)}str r0,[sp];{c('r0',blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
             {c('r0',blend)}movs r1,#1;{c('r2',1)}{n(seti)}{c('r0',blend_src)}movs r1,#1;{c('r2',1)}{n(seti)}
             cmp r4,#1;beq amber;{c('r7',0xFF00CC66)}b bar;amber:{c('r7',0xFFFFCC00)}
-            bar:movs r0,#600;movs r1,#8;movs r2,#104;movs r3,#10;bl rect_line;
-            {c('r7',0xFFFFFFFF)}movw r0,#608;movs r1,#10;movs r2,#8;movs r3,#6;bl rect_line;cmp r4,#2;bne pips_done;movw r0,#620;movs r1,#10;movs r2,#8;movs r3,#6;bl rect_line;pips_done:
-            {c('r0',blend)}ldr r1,[sp];{c('r2',1)}{n(seti)}{c('r0',blend_src)}ldr r1,[sp,#4];{c('r2',1)}{n(seti)}done:add sp,#16;pop {{r4-r7,pc}};
-            rect_line:push {{lr}};sub sp,#28;str r0,[sp];mov.w r12,#480;sub r12,r12,r1;sub r12,r12,r3;str r12,[sp,#4];str r2,[sp,#8];str r3,[sp,#12];str r7,[sp,#16];movs r0,#0;str r0,[sp,#20];str r0,[sp,#24];mov r0,sp;{n(rect)};add sp,#28;pop {{pc}};''', draw, SIZES['autolut_draw']))
+            bar:movw r0,#560;movs r1,#8;movw r2,#144;movs r3,#10;bl rect_line;
+            {c('r7',0xFFFFFFFF)}ldr r6,[r9,#32];cmp r6,#0;bne pips;ldr r6,[r9,#24];pips:movs r5,#0;
+            pip_loop:cmp r5,r6;bhs pips_done;movs r0,#12;mul r0,r5,r0;movw r1,#568;adds r0,r0,r1;movs r1,#10;movs r2,#8;movs r3,#6;bl rect_line;adds r5,#1;b pip_loop;
+            pips_done:{c('r0',blend)}ldr r1,[sp];{c('r2',1)}{n(seti)}{c('r0',blend_src)}ldr r1,[sp,#4];{c('r2',1)}{n(seti)}done:add sp,#32;pop {{r4-r11,pc}};
+            sample_bright:push {{r4-r8,lr}};
+            {c('r4',0x20144000)}ldr r0,[r4,#0x204];uxth r1,r0;movw r2,#720;cmp r1,r2;bne bright_fail;
+            lsrs r1,r0,#16;movw r2,#480;cmp r1,r2;bne bright_fail;
+            ldr r0,[r4,#0x260];lsrs r0,r0,#8;and r0,r0,#3;add r0,r4,r0,lsl #2;ldr r4,[r0,#0x210];
+            {c('r0',0x20144240)}ldr r5,[r0];movw r0,#720;cmp r5,r0;blo bright_fail;movw r0,#2048;cmp r5,r0;bhi bright_fail;
+            orr r0,r4,r5;tst r0,#3;bne bright_fail;
+            movw r0,#480;mul r0,r5,r0;add r6,r4,r0;
+            {c('r0',0xC0000000)}cmp r4,r0;blo bright_fail;{c('r0',0xCE9E0000)}cmp r6,r0;bls bright_ram_ok;
+            {c('r0',0xCEA00000)}cmp r4,r0;blo bright_fail;{c('r0',0xD4DCB400)}cmp r6,r0;bls bright_ram_ok;
+            {c('r0',0xD4E00000)}cmp r4,r0;blo bright_fail;{c('r0',0xE55E8000)}cmp r6,r0;bls bright_ram_ok;
+            {c('r0',0xE5600000)}cmp r4,r0;blo bright_fail;{c('r0',0xFF8EB400)}cmp r6,r0;bhi bright_fail;
+            bright_ram_ok:{c('r0',0xC2A2EC10)}ldr r1,[r0];cmp r1,#1;bne bright_fail;ldr r1,[r0,#20];cmp r1,#3;bne bright_fail;ldr r1,[r0,#4];cmp r1,#1;bne bright_fail;
+            bic r0,r4,#63;add r1,r6,#63;bic r1,r1,#63;subs r1,r1,r0;movs r2,#2;movs r3,#2;{c('r12',0x10035AAC)}blx r12;cmp r0,#0;ble bright_fail;dsb;
+            movs r6,#0;movs r7,#0;movs r8,#0;
+            bright_row:movs r3,#0;
+            bright_col:movs r0,#80;mul r0,r6,r0;adds r0,#39;mul r0,r5,r0;movs r1,#90;mul r1,r3,r1;adds r1,#44;add r0,r0,r1;add r0,r0,r4;ldr r0,[r0];
+            and r1,r0,#255;lsrs r2,r0,#8;and r2,r2,#255;add r1,r1,r2;lsrs r2,r0,#16;and r2,r2,#255;add r1,r1,r2;lsrs r2,r0,#24;add r1,r1,r2;lsrs r1,r1,#2;
+            cmp r1,#64;bhs bright_not_dark;adds r7,#1;bright_not_dark:movw r2,#192;cmp r1,r2;blo bright_next;adds r8,#1;
+            bright_next:adds r3,#1;cmp r3,#8;blo bright_col;adds r6,#1;cmp r6,#6;blo bright_row;
+            movs r0,#100;mul r7,r0,r7;movs r0,#48;sdiv r7,r7,r0;str r7,[r9,#48];
+            movs r0,#100;mul r8,r0,r8;movs r0,#48;sdiv r8,r8,r0;str r8,[r9,#52];
+            movs r0,#1;str r0,[r9,#56];pop {{r4-r8,pc}};
+            bright_fail:movs r0,#0;str r0,[r9,#56];pop {{r4-r8,pc}};
+            rect_line:push {{lr}};sub sp,#28;str r0,[sp];mov.w r12,#480;sub r12,r12,r1;sub r12,r12,r3;str r12,[sp,#4];str r2,[sp,#8];str r3,[sp,#12];str r7,[sp,#16];movs r0,#0;str r0,[sp,#20];str r0,[sp,#24];mov r0,sp;{n(rect)};add sp,#28;pop {{pc}};""", draw, SIZES['autolut_draw']))
         plan.overlay_draw_extras = list(getattr(plan, 'overlay_draw_extras', ())) + [draw]
     codes['autolut_open'] = f'''push {{r4,lr}};{call('ensure')}cmp r0,#0;beq done;{list_top(page_offset)}
         {call('autolut_page_labels')}movs r0,#2;{c('r1', PAGE_INDEX)}{n(UI_OPEN_PAGE)}
         {call('get')}{c('r1', page_offset)}add r0,r0,r1;
         AUTOLUT_IDS;ldr r1,[r1];{n(UI_FOCUS_ROW)}
         done:movs r0,#0;pop {{r4,pc}};'''
-    return dict(page_offset=page_offset, state_offset=state_offset, allocation_size=state_offset + 16, codes=codes)
+    return dict(page_offset=page_offset, state_offset=state_offset, allocation_size=state_offset + 80, codes=codes)
 
 
 def finish(plan, f, extension, identifiers):
@@ -168,7 +234,7 @@ def finish(plan, f, extension, identifiers):
             raise
     plan.features['auto_photo_lut_menu'] = dict(page_index=PAGE_INDEX, tag='WAU1', slots=list(SLOTS),
         scene=None, camera_verified=False, quick_off_row=QUICK_OFF_ROW,
-        indicator='Shows configured mode only. Scene detection is not connected.')
+        indicator='Mode bar with scene pips (1 portrait..5 general); auto scene detection connected, camera-unverified.')
 
 
 def save_settings(config):

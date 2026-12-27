@@ -46,3 +46,6 @@ status bar is drawn and no pixels are read.
 Turn the toggle Off, or remove the SD-card patch (`ZFC/WL.PATCH`) / use
 `WL.SKIP` per the main README to return to stock behaviour. The probe only
 reads memory; it never writes the frame buffer or AF state.
+
+## 降载（2026-12-27，未真机验证）
+网格 12x8->8x6，重绘节流 200ms（采样仍 1Hz，采样 tick 强制重绘）。若缩略图闪烁说明 OSD 面每帧清除，需改行程合并/blit。

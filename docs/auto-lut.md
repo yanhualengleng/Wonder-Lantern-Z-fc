@@ -49,3 +49,11 @@ PYTHONPATH=src python3 -m unittest tests.test_auto_lut_rules tests.test_auto_lut
   `full` via photo-lut). Verified by tests/test_photo_lut_strength.py; no
   duplicate control was added. Preview mixing is scaled by
   PREVIEW_MIX_QUARTERS, so live-view strength may look weaker than capture.
+
+## 真自动判定（2026-12-27，未真机验证）
+模式=推荐/自动时，取景 overlay 每 250ms 采样：人脸数（检测表 kind=1）、焦距（0xC2016FF4，0.1mm）、亮度（LCD Y 平面 8x6 格 1Hz，暗<64/亮>192 占比，门控同 frame-probe）。
+优先级：人像（有脸）> 高反差（暗>=30% 且亮>=20%）> 暗调（暗>=60%）> 广角（焦距<=24mm）> 通用。
+同场景连续 3 次确认（离开人像需 5 次），切换冷却 3s。推荐模式只显示不切换；自动模式 RAM 切槽（不落盘）+预览刷新。
+指示条：琥珀=推荐、绿=自动；白色点数=场景（1人像 2高反差 3暗调 4广角 5通用）。
+手动改槽后自动暂停（latch），在菜单重新切换模式解除。一键关闭照常。
+未验证：0 脸语义、亮度是否受当前 LUT 预览污染、apply_preview 在 draw 上下文耗时、EVF 下亮度不可用（回退焦距/通用）。
