@@ -27,7 +27,7 @@ HOOK_SITES = (
 
 CATEGORIES = (
     ('photo', 'Photo', ('aspect', 'zebra', 'nef', 'isodbl')),
-    ('effects', 'Image effects', ('plut', 'plutst', 'soft', 'skin', 'grain', 'stamp')),
+    ('effects', 'Image effects', ('plut', 'plutst', 'autolut', 'soft', 'skin', 'grain', 'stamp')),
     ('focus', 'Focus & display', ('trk3d', 'afcol', 'aftrk', 'flock', 'level', 'cdisp', 'portrait')),
     ('video', 'Video', ('bitrate', 'gyro')),
     ('sound', None, ('sound',)),
@@ -137,14 +137,14 @@ def seed_record(plan, menu_object, callback, name):
 
 
 def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=False, stamp=False,
-        grain=False, plut=False, soft=False, skin=False, portrait=False, nef=False, gyro=False,
+        grain=False, plut=False, autolut=False, soft=False, skin=False, portrait=False, nef=False, gyro=False,
         trk3d=False, afcol=False, aftrk=False, flock=False, level=False, cdisp=False, isodbl=False,
         fnkey=False, imenu=False, aspect_mask=False, aspect_native_lv=False, build_tag='zfc-dev',
         resident_id=None, feature_count=None):
     if cdisp and level:
         raise ValueError('Custom DISP replaces the standalone Level type page: choose one')
     grouped = bool(menu_tab or bitrate or aspect or zebra or fnkey or imenu or stamp or grain or plut
-                   or soft or skin or portrait or nef or gyro or trk3d or afcol or aftrk or flock
+                   or autolut or soft or skin or portrait or nef or gyro or trk3d or afcol or aftrk or flock
                    or level or cdisp or isodbl)
     if not (sound or grouped):
         raise ValueError('The extension menu needs shutter-sound or at least one feature page')
@@ -162,6 +162,8 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
         'get': 128, 'cas': 96, 'open': 192, 'ensure': 768, 'labels': 1024, 'render': 640,
         'action': 1024, 'row': 256, 'getter': 384, 'route': 320, 'setup_init': 128,
         'show_error': 192, 'dismiss_error': 96, 'page_return': 96, 'touch_page': 48,
+        'autolut_get': 96, 'autolut_labels': 320, 'autolut_action': 256,
+        'autolut_restore': 640, 'autolut_save': 640, 'autolut_close': 128,
     }
     from . import config_store
     if sound:
@@ -189,7 +191,7 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
 
     present = {key for key, on in dict(
         bitrate=bitrate, aspect=aspect, zebra=zebra, fnkey=fnkey, stamp=stamp, grain=grain,
-        plut=plut, plutst=plut, soft=soft, skin=skin, portrait=portrait, nef=nef, gyro=gyro,
+        plut=plut, plutst=plut, autolut=autolut and plut, soft=soft, skin=skin, portrait=portrait, nef=nef, gyro=gyro,
         trk3d=trk3d, afcol=afcol, aftrk=aftrk, flock=flock, level=level, cdisp=cdisp,
         isodbl=isodbl, sound=sound and grouped,
     ).items() if on}
@@ -331,6 +333,9 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
         register('plut', pl, pl.ROWS, restore=('plut_restore',))['draw'] = 'plut_rows'
         from ..photo import photo_lut_strength_ui as pst
         register('plutst', pst, pst.ROWS)
+    if autolut and plut:
+        from ..photo import auto_lut_ui as alu
+        register('autolut', alu, alu.ROWS, restore=('autolut_restore',))
     if soft:
         from ..photo import soft_focus_ui as sf
         register('soft', sf, sf.ROWS, restore=('soft_restore',))

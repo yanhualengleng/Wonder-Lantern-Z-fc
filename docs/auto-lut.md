@@ -11,21 +11,24 @@
 
 ## 当前状态
 
-- 规则引擎已落地为纯 Python 模块 `src/zfc_extensions/features/photo/auto_lut_rules.py`，与机身补丁代码解耦，可离线回放测试。
+- 规则引擎：`src/zfc_extensions/features/photo/auto_lut_rules.py`，纯 Python，可离线回放。
 - 信号：人物模式 + 有效脸数、直方图暗/亮占比、焦距；未知信号不等于无人。
 - 防抖：连续命中才切换（滞回）、手动覆盖优先、空槽回退到通用槽或关闭。
-- 测试：`tests/test_auto_lut_rules.py`（22 个用例）。
+- 配置模型：`features/photo/auto_lut_config.py`（AutoLutConfig）。字节格式复用共享 WLCF 容器（host.config 的 pack_config/unpack_config），独立 tag `WAU1`；四字负载为模式（0 关/1 推荐/2 自动）、五场景各 5 位槽位（0=关，1..16，与现有照片 LUT 的 16 槽一致）、两个保留零字。
+- 菜单页：`features/photo/auto_lut_ui.py`（6 行：模式 + 五场景槽位，PAGE_INDEX 977），经 `features/menu/framework.py:336-338` 注册（仅当 photo-lut 同时启用），分类挂在 Image effects（framework.py:30）；构建开关 `auto-photo-lut`（build.py FEATURE_ORDER/MENU_FEATURES，framework 传入点 build.py:147）。文本槽无空闲专用块，共享 choice6 池（slots.py SHARED_POOLS），ROOT/CURRENT 复用标题槽。
+- **该功能列为 EXPERIMENTAL（build.py EXPERIMENTAL_FEATURES），full 预设默认不包含**，须显式选 `auto-photo-lut` 预设；菜单页未经构建/真机验证前不进默认包。
+- 测试：rules 22 + config 5 + ui 纯逻辑 5，共 32 个。
 
 运行测试：
 
 ```bash
-PYTHONPATH=src python3 -m unittest tests.test_auto_lut_rules -v
+PYTHONPATH=src python3 -m unittest tests.test_auto_lut_rules tests.test_auto_lut_config tests.test_auto_lut_ui -v
 ```
 
-## 未完成
+## 未验证（重要）
 
-- 菜单项与配置持久化（开关、场景→槽位映射）接入扩展菜单。
-- 机身信号真机验证：脸框数据通路、直方图来源与 LUT 影响、切换时序。
+- 本地缺官方固件 `Z_fc_0181.bin` 与 zfc-patchkit `tables.json`，**无法构建补丁、无法真机验证**：菜单页 ARM 代码、choice6 共享槽复用、PAGE_INDEX 977、配置持久化路径（WL.CFG/WAU1）均未在机身上跑过。
+- 机身信号未验证：脸框数据通路、直方图来源及其是否受当前 LUT 影响、LUT 切换时序。验证前 auto 模式保持默认关，recommend 亦仅为配置项，尚无取景信号接入规则引擎。
 - 构图引导（脸框/眼点）与 HALD 反推 .cube 工具链的接入文档。
 
 ## 与上游同步
