@@ -36,7 +36,8 @@ HIGH_BLOCKS = dict(
     # 281..282 are the unused tail of the netpr reservation (278..280 kept;
     # 283..286 belong to a parallel line). Not camera-verified.
     cloud_root=(281, 1), cloud_value=(282, 1),
-    night_root=(283, 1), night_value=(284, 1),    plut_name=(287, 1),
+    night_root=(283, 1), night_value=(284, 1),
+    liveprobe_root=(285, 1), liveprobe_value=(286, 1),    plut_name=(287, 1),
     fn_plut=(288, 1),
     plut_rows=(289, 11),
 )
@@ -55,7 +56,7 @@ def page_slots(name, rows):
 
 
 SHARED_POOLS = dict(
-    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'frameprobe', 'autolut', 'fnlut')),
+    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'frameprobe', 'autolut', 'fnlut', 'liveprobe')),
     choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut', 'compguide', 'cloud', 'night')),
 )
 _pooled = [slot for pool in SHARED_POOLS.values() for slot in pool['slots']]
