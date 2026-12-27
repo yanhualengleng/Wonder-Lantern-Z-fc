@@ -34,5 +34,18 @@ class FrameProbeTests(unittest.TestCase):
         self.assertGreaterEqual(probe.RUNTIME_BYTES, 16 + 18 * 12)
 
 
+    def test_gate_constants_match_af_tracker(self):
+        import inspect
+        src = inspect.getsource(probe.prepare)
+        # SMP fields: smp[0]==1, smp[5]==3 (+20), smp[1]==1 (+4)
+        self.assertIn("ldr r1,[r0,#20];cmp r1,#3", src)
+        self.assertIn("ldr r1,[r0,#4];cmp r1,#1", src)
+        # RAM ranges from af_tracker readable(); success jumps to ram_ok
+        # which is placed after the fall-through 'b probe_fail'.
+        for base in ('0xC0000000', '0xCEA00000', '0xD4E00000', '0xE5600000'):
+            self.assertIn(base, src)
+        self.assertLess(src.index('b probe_fail;'), src.index('ram_ok:'))
+
+
 if __name__ == '__main__':
     unittest.main()

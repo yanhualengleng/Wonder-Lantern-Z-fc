@@ -16,7 +16,7 @@
 - 防抖：连续命中才切换（滞回）、手动覆盖优先、空槽回退到通用槽或关闭。
 - 配置模型：`features/photo/auto_lut_config.py`（AutoLutConfig）。字节格式复用共享 WLCF 容器（host.config 的 pack_config/unpack_config），独立 tag `WAU1`；四字负载为模式（0 关/1 推荐/2 自动）、五场景各 5 位槽位（0=关，1..16，与现有照片 LUT 的 16 槽一致）、两个保留零字。
 - 菜单页：`features/photo/auto_lut_ui.py`（6 行：模式 + 五场景槽位，PAGE_INDEX 977），经 `features/menu/framework.py:336-338` 注册（仅当 photo-lut 同时启用），分类挂在 Image effects（framework.py:30）；构建开关 `auto-photo-lut`（build.py FEATURE_ORDER/MENU_FEATURES，framework 传入点 build.py:147）。行标签/标记共享 choice6 池（slots.py SHARED_POOLS）；ROOT/CURRENT 用 video 块超出其 3 行页面的两个预留槽 233/234（slots.py autolut_root/autolut_value，video 块由 11 缩为 9）。
-- **该功能列为 EXPERIMENTAL（build.py EXPERIMENTAL_FEATURES），full 预设默认不包含**，须显式选 `auto-photo-lut` 预设；菜单页未经构建/真机验证前不进默认包。
+- **该功能列为 EXPERIMENTAL（build.py EXPERIMENTAL_FEATURES），full 预设默认不包含**，须显式选 `auto-photo-lut` 预设，且菜单页注册要求同时启用 `photo-lut`（`full auto-photo-lut` 由 full 带入；独立构建须写 `photo-lut auto-photo-lut`，只选 auto-photo-lut 不会出现菜单项）；菜单页未经构建/真机验证前不进默认包。
 - 测试：rules 22 + config 5 + ui 纯逻辑 5，共 32 个。
 
 运行测试：
