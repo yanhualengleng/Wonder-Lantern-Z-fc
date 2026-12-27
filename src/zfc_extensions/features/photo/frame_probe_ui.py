@@ -20,14 +20,15 @@ TITLE_SLOT, LABEL_SLOT, MARK_SLOT = shared_choice('frameprobe')
 ROOT_SLOT, CURRENT_SLOT = BLOCKS['frameprobe_root'][0], BLOCKS['frameprobe_value'][0]
 MAGIC = 0x31504657  # WFP1
 TITLE = 'Frame probe (G1)'
-GRID_COLS, GRID_ROWS = 12, 8           # 60px cells over 720x480 (96 rects/frame, was 216)
-SAMPLE_INTERVAL_MS = 1000              # 1 Hz sampling, redraw cache between
+GRID_COLS, GRID_ROWS = 8, 6           # 90x80 cells over 720x480
+SAMPLE_INTERVAL_MS = 1000              # 1 Hz sampling
+DRAW_INTERVAL_MS = 200
 SIZES = dict(frameprobe_get=96, frameprobe_labels=384, frameprobe_page_labels=384,
              frameprobe_open=160, frameprobe_action=320, frameprobe_save=640,
              frameprobe_restore=640, frameprobe_close=128, frameprobe_draw=2560)
 # Runtime state (after the 16-byte settings state): last_ms, count, status,
 # elapsed_ms, then GRID_COLS*GRID_ROWS luma bytes.
-RUNTIME_BYTES = 16 + GRID_COLS * GRID_ROWS + 16
+RUNTIME_BYTES = 16 + GRID_COLS * GRID_ROWS + 20
 # Readable RAM ranges from af_tracker.c readable(): (base, size) x4. The draw
 # assembly is generated from this table; readable_ram() mirrors its branches.
 RAM_RANGES = ((0xC0000000, 0x0E9E0000), (0xCEA00000, 0x063CB400),
@@ -95,7 +96,7 @@ def prepare(plan, f, resources, allocation_size):
             {n(enabled)}cmp r0,#0;beq done;mov r4,r0;ldr r0,[r4];cmp r0,#1;bne done;
             add r9,r4,#16;
             {c('r0', ms_clock)}ldr r10,[r0];
-            ldr r0,[r9,#0];subs r0,r10,r0;movw r1,#{SAMPLE_INTERVAL_MS};cmp r0,r1;blo draw_cached;
+            ldr r0,[r9,#0];subs r0,r10,r0;movw r1,#{SAMPLE_INTERVAL_MS};cmp r0,r1;blo maybe_draw;
             str r10,[r9,#0];
             {c('r4', 0x20144000)}
             ldr r0,[r4,#0x204];uxth r1,r0;movw r2,#720;cmp r1,r2;bne probe_fail;
@@ -120,8 +121,8 @@ def prepare(plan, f, resources, allocation_size):
             dsb;
             add r8,r9,#16;movs r6,#0;
             sample_row:movs r7,#0;
-            sample_col:movs r0,#60;mul r0,r6,r0;adds r0,#28;mul r0,r5,r0;
-            movs r1,#60;mul r1,r7,r1;adds r1,#28;add r0,r0,r1;add r0,r0,r4;
+            sample_col:movs r0,#80;mul r0,r6,r0;adds r0,#39;mul r0,r5,r0;
+            movs r1,#90;mul r1,r7,r1;adds r1,#44;add r0,r0,r1;add r0,r0,r4;
             ldr r0,[r0];
             and r1,r0,#255;lsrs r2,r0,#8;and r2,r2,#255;add r1,r1,r2;
             lsrs r2,r0,#16;and r2,r2,#255;add r1,r1,r2;
@@ -132,7 +133,8 @@ def prepare(plan, f, resources, allocation_size):
             ldr r0,[r9,#4];adds r0,#1;str r0,[r9,#4];
             movs r0,#1;str r0,[r9,#8];b draw_cached;
             probe_fail:movs r0,#2;str r0,[r9,#8];
-            draw_cached:
+            maybe_draw:ldr r0,[r9,#64];subs r0,r10,r0;cmp r0,#200;blo done;
+            draw_cached:str r10,[r9,#64];
             {c('r0', blend)}movs r1,#0;{n(geti)}str r0,[sp,#0];{c('r0', blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
             {c('r0', blend)}movs r1,#1;{c('r2', 1)}{n(seti)}{c('r0', blend_src)}movs r1,#1;{c('r2', 1)}{n(seti)}
             ldr r0,[r9,#8];cmp r0,#1;bne status_bar;
@@ -149,10 +151,10 @@ def prepare(plan, f, resources, allocation_size):
             status_bar:{c('r7', 0xFFFF0000)}movs r0,#8;movs r1,#8;movw r2,#252;movs r3,#12;bl rect_line;
             bars:{c('r7', 0xFF00FF88)}
             ldr r0,[r9,#4];and r0,r0,#63;lsl r0,r0,#2;adds r0,#4;mov r2,r0;
-            movs r0,#8;movs r1,#184;movs r3,#8;bl rect_line;
+            movs r0,#8;movs r1,#136;movs r3,#8;bl rect_line;
             {c('r7', 0xFFFFCC00)}
             ldr r0,[r9,#12];cmp r0,#50;bls elapsed_ok;movs r0,#50;elapsed_ok:lsl r0,r0,#2;adds r0,#4;mov r2,r0;
-            movs r0,#8;movs r1,#196;movs r3,#8;bl rect_line;
+            movs r0,#8;movs r1,#148;movs r3,#8;bl rect_line;
             {c('r0', blend)}ldr r1,[sp,#0];{c('r2', 1)}{n(seti)}{c('r0', blend_src)}ldr r1,[sp,#4];{c('r2', 1)}{n(seti)}
             done:add sp,#32;pop {{r4-r11,pc}};
             rect_line:push {{lr}};sub sp,#28;str r0,[sp];mov.w r12,#480;sub r12,r12,r1;sub r12,r12,r3;str r12,[sp,#4];str r2,[sp,#8];str r3,[sp,#12];str r7,[sp,#16];movs r0,#0;str r0,[sp,#20];str r0,[sp,#24];mov r0,sp;{n(rect)};add sp,#28;pop {{pc}};

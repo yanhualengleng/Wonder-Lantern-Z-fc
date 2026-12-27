@@ -108,6 +108,18 @@ class CompositionGuideTests(unittest.TestCase):
         self.assertEqual(state.update('no_face', 2)[0], logic.DegradeLevel.MULTI)
         self.assertEqual(state.update('no_face', 3), (logic.DegradeLevel.STATIC, None))
 
+    def test_follow_focus_anchor(self):
+        self.assertEqual(logic.af_anchor([(0,0,5568,3712)]), (360.0, 240.0))
+        self.assertIsNone(logic.af_anchor([(10,10,5,20)]))
+        self.assertIsNone(logic.af_anchor([], 0))
+        self.assertIsNone(logic.af_anchor([(0,0,10,10)]*43, 43))
+        self.assertEqual(logic.smooth_anchor((100,100),(105,103)), (100,100))
+        self.assertEqual(logic.smooth_anchor((100,100),(120,100)), (120,100))
+        self.assertEqual(logic.anchor_colour((360,240),(360,240)), 'cyan')
+        self.assertEqual(logic.anchor_colour((0,0),(360,240)), 'yellow')
+        cfg = logic.unpack_guide_config(logic.pack_guide_config(True, logic.TargetMode.FOLLOW, False, 0))
+        self.assertEqual(cfg['target_mode'], logic.TargetMode.FOLLOW)
+
     def test_guide_config_roundtrip_legacy_and_invalid(self):
         for mode in logic.TargetMode:
             for opacity in range(3):

@@ -24,6 +24,7 @@ class TargetMode(Enum):
     THIRDS = "thirds"
     CENTER = "center"
     GOLDEN = "golden"
+    FOLLOW = "follow"
 
 
 def _target_mode(mode):
@@ -45,6 +46,44 @@ def target_points(mode=TargetMode.THIRDS):
     else:
         ratios = (1 / 3, 2 / 3)
     return tuple((FRAME_WIDTH * x, FRAME_HEIGHT * y) for x in ratios for y in ratios)
+
+
+SENSOR_WIDTH = 5568
+SENSOR_HEIGHT = 3712
+MAX_AF_RECTS = 42
+AF_SNAP_PIXELS = 8
+
+def validate_af_rects(rects, count=None):
+    if count is None: count = len(rects)
+    try: count = int(count)
+    except (TypeError, ValueError): return ()
+    if not 1 <= count <= MAX_AF_RECTS or len(rects) < count: return ()
+    valid = []
+    for rect in tuple(rects)[:count]:
+        if len(rect) != 4: return ()
+        x0, y0, x1, y1 = map(int, rect)
+        if not (0 <= x0 < x1 <= SENSOR_WIDTH and 0 <= y0 < y1 <= SENSOR_HEIGHT): return ()
+        valid.append((x0, y0, x1, y1))
+    return tuple(valid)
+
+def af_anchor(rects, count=None):
+    valid = validate_af_rects(rects, count)
+    if not valid: return None
+    return (sum(r[0]+r[2] for r in valid) / (2*len(valid)) * FRAME_WIDTH / SENSOR_WIDTH,
+            sum(r[1]+r[3] for r in valid) / (2*len(valid)) * FRAME_HEIGHT / SENSOR_HEIGHT)
+
+def smooth_anchor(previous, current, snap=AF_SNAP_PIXELS):
+    if current is None: return previous
+    if previous is None: return tuple(current)
+    if abs(current[0]-previous[0]) < snap and abs(current[1]-previous[1]) < snap: return previous
+    return tuple(current)
+
+def anchor_colour(face_center, anchor_center, previous=None):
+    if face_center is None or anchor_center is None: return previous or "yellow"
+    distance = max(abs(face_center[0]-anchor_center[0])/FRAME_WIDTH, abs(face_center[1]-anchor_center[1])/FRAME_HEIGHT)
+    if previous == "cyan" and distance <= 0.05: return "cyan"
+    if previous == "yellow" and distance >= 0.03: return "yellow"
+    return "cyan" if distance < 0.04 else "yellow"
 
 
 class SnapshotStatus(Enum):
@@ -188,7 +227,7 @@ OPACITY_ALPHA = (0x40, 0x80, 0xC0)
 
 def pack_guide_config(guide_on, target_mode, ghost_on, ghost_opacity_idx):
     mode = _target_mode(target_mode)
-    target = (TargetMode.THIRDS, TargetMode.CENTER, TargetMode.GOLDEN).index(mode)
+    target = (TargetMode.THIRDS, TargetMode.CENTER, TargetMode.GOLDEN, TargetMode.FOLLOW).index(mode)
     opacity = min(max(int(ghost_opacity_idx), 0), len(OPACITY_LEVELS)-1)
     return int(bool(guide_on)) | (target << TARGET_SHIFT) | (int(bool(ghost_on)) << GHOST_BIT) | (opacity << OPACITY_SHIFT)
 
@@ -204,12 +243,12 @@ def unpack_guide_config(value):
     if value < 0 or value > 0x3F:
         value = 0
     target = (value >> TARGET_SHIFT) & 3
-    if target > 2:
+    if target > 3:
         target = 0
     opacity = (value >> OPACITY_SHIFT) & 3
     if opacity > 2:
         opacity = 0
-    return {"guide_on": bool(value & 1), "target_mode": (TargetMode.THIRDS, TargetMode.CENTER, TargetMode.GOLDEN)[target],
+    return {"guide_on": bool(value & 1), "target_mode": (TargetMode.THIRDS, TargetMode.CENTER, TargetMode.GOLDEN, TargetMode.FOLLOW)[target],
             "ghost_on": bool(value & (1 << GHOST_BIT)), "ghost_opacity_idx": opacity}
 
 

@@ -31,8 +31,8 @@ class FrameProbeTests(unittest.TestCase):
     def test_grid_geometry(self):
         # 2026-12-27 camera feedback: 18x12 at 2 Hz made the body lag and
         # broke playback/menu while on; grid and cadence were reduced.
-        self.assertEqual(probe.GRID_COLS * 60, 720)
-        self.assertEqual(probe.GRID_ROWS * 60, 480)
+        self.assertEqual((probe.GRID_COLS, probe.GRID_ROWS), (8, 6))
+        self.assertEqual(probe.DRAW_INTERVAL_MS, 200)
         self.assertEqual(probe.SAMPLE_INTERVAL_MS, 1000)
         self.assertGreaterEqual(probe.RUNTIME_BYTES, 16 + probe.GRID_COLS * probe.GRID_ROWS)
 
