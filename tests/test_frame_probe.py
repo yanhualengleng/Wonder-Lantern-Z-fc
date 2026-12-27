@@ -42,9 +42,17 @@ class FrameProbeTests(unittest.TestCase):
         self.assertIn("ldr r1,[r0,#4];cmp r1,#1", src)
         # RAM ranges from af_tracker readable(); success jumps to ram_ok
         # which is placed after the fall-through 'b probe_fail'.
-        for base in ('0xC0000000', '0xCEA00000', '0xD4E00000', '0xE5600000'):
-            self.assertIn(base, src)
+        self.assertEqual([b for b, _ in probe.RAM_RANGES],
+                         [0xC0000000, 0xCEA00000, 0xD4E00000, 0xE5600000])
+        self.assertIn('ram = RAM_RANGES', src)
         self.assertLess(src.index('b probe_fail;'), src.index('ram_ok:'))
+        # Control-flow mirror: hit in each range, miss outside all ranges.
+        for base, size in probe.RAM_RANGES:
+            self.assertTrue(probe.readable_ram(base, base + 480 * 720))
+            self.assertTrue(probe.readable_ram(base + size - 100, base + size))
+            self.assertFalse(probe.readable_ram(base - 4, base + 100))
+            self.assertFalse(probe.readable_ram(base + size - 100, base + size + 4))
+        self.assertFalse(probe.readable_ram(0x10000000, 0x10010000))
 
 
 if __name__ == '__main__':

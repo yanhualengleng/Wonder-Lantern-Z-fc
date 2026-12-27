@@ -28,6 +28,14 @@ SIZES = dict(frameprobe_get=96, frameprobe_labels=384, frameprobe_page_labels=38
 # Runtime state (after the 16-byte settings state): last_ms, count, status,
 # elapsed_ms, then GRID_COLS*GRID_ROWS luma bytes.
 RUNTIME_BYTES = 16 + GRID_COLS * GRID_ROWS + 16
+# Readable RAM ranges from af_tracker.c readable(): (base, size) x4. The draw
+# assembly is generated from this table; readable_ram() mirrors its branches.
+RAM_RANGES = ((0xC0000000, 0x0E9E0000), (0xCEA00000, 0x063CB400),
+              (0xD4E00000, 0x107E8000), (0xE5600000, 0x1A2EB400))
+
+
+def readable_ram(start, end):
+    return any(base <= start and end <= base + size for base, size in RAM_RANGES)
 
 
 def prepare(plan, f, resources, allocation_size):
@@ -78,8 +86,7 @@ def prepare(plan, f, resources, allocation_size):
         blend_src = plan.profile.data['vg_blend_src']
         ms_clock = plan.profile.data['ms_clock']
         # RAM readable ranges from af_tracker.c readable(): (base, size) x4.
-        ram = ((0xC0000000, 0x0E9E0000), (0xCEA00000, 0x063CB400),
-               (0xD4E00000, 0x107E8000), (0xE5600000, 0x1A2EB400))
+        ram = RAM_RANGES
         ram_checks = ''.join(
             f"{c('r0', base)}cmp r4,r0;blo ram_next{i};"
             f"{c('r0', base + size)}cmp r6,r0;bls ram_ok;ram_next{i}:"
