@@ -23,3 +23,10 @@ The page uses index 989. Its root and current-value text use slots 209 and 210, 
 - With two or more faces, confirm only corner marks appear (no single-face target or headroom bar).
 - Cover the lens / switch AF area modes and confirm stale dynamic marks disappear within about 300 ms rather than freezing on screen.
 - Compare eye-point and face-centre cases (eye AF on/off) for mark position jumps.
+
+## Update (ghost-and-polish)
+
+The page now has four rows: Guide, Target (Thirds/Center/Golden), Ghost and
+Ghost opacity. See [ghost-overlay.md](ghost-overlay.md) for the ghost file
+format, target modes, the 750 ms predicted-hold degrade chain and the updated
+verification checklist. Still experimental, default Off, not camera-verified.

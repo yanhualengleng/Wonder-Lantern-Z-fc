@@ -7,14 +7,23 @@ import unittest
 from zfc_extensions.features.photo.auto_lut_config import AutoLutConfig
 from zfc_extensions.features.photo.auto_lut_rules import Scene
 from zfc_extensions.features.photo.auto_lut_ui import (
-    ROWS, deserialize_config, serialize_config, state_values, update_row,
+    ROWS, QUICK_OFF_ROW, LABEL_SLOTS, MARK_SLOTS, deserialize_config, serialize_config, state_values, update_row,
 )
+from zfc_extensions.features.photo.auto_lut_indicator import quick_off
+from zfc_extensions.features.menu.slots import SHARED_POOLS
 
 
 class TestAutoLutUiLogic(unittest.TestCase):
     def test_defaults(self):
         config = AutoLutConfig()
-        self.assertEqual(ROWS, 6)
+        self.assertEqual(ROWS, 7)
+        self.assertEqual(QUICK_OFF_ROW, 6)
+        self.assertEqual(len(LABEL_SLOTS), ROWS)
+        self.assertEqual(len(MARK_SLOTS), ROWS)
+        self.assertTrue(set(LABEL_SLOTS[:6] + MARK_SLOTS[:6]) <= set(SHARED_POOLS['choice6']['slots']))
+        self.assertIn(LABEL_SLOTS[6], SHARED_POOLS['choice2']['slots'])
+        self.assertEqual(quick_off('auto'), 'off')
+        self.assertEqual(quick_off('recommend'), 'off')
         self.assertEqual(state_values(config), (0, 1, 2, 3, 4, 5))
 
     def test_update_mode_and_slots(self):
