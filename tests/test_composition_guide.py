@@ -17,7 +17,16 @@ class CompositionGuideTests(unittest.TestCase):
 
     def test_page_and_default(self):
         self.assertEqual(guide.PAGE_INDEX, 989)
-        self.assertEqual(guide.LABELS, ('Off', 'On'))
+        self.assertEqual(guide.ROWS, 4)
+        self.assertEqual(len(guide.LABELS), 4)
+        self.assertEqual(guide.DEFAULT, 0)
+        self.assertEqual(len(guide.LABEL_SLOTS), 4)
+        self.assertEqual(len(guide.MARK_SLOTS), 4)
+        from zfc_extensions.features.menu.slots import shared
+        pool = shared('choice6', 'compguide')
+        self.assertTrue(set(guide.LABEL_SLOTS + guide.MARK_SLOTS) <= set(pool))
+        self.assertEqual(guide.LABEL_SLOTS, tuple(pool[1:5]))
+        self.assertEqual(guide.MARK_SLOTS, tuple(pool[5:9]))
         self.assertEqual(guide.DEFAULT, 0)
         self.assertEqual(guide.MAGIC, 0x31474357)
         self.assertIn('compguide', framework.CATEGORIES[2][2])

@@ -52,8 +52,8 @@ def page_slots(name, rows):
 
 
 SHARED_POOLS = dict(
-    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'compguide', 'frameprobe')),
-    choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut')),
+    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'frameprobe')),
+    choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut', 'compguide')),
 )
 _pooled = [slot for pool in SHARED_POOLS.values() for slot in pool['slots']]
 if len(set(_pooled)) != len(_pooled) or not set(_pooled) <= set(_high):
