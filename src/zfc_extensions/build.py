@@ -30,6 +30,7 @@ FEATURE_ORDER = (
     'focus-lock',
     'level-type-a',
     'iso-double-click',
+    'fn-lut-dial',
     'focal-length',
     'imu-embedding',
     'nef-uncompressed',
@@ -39,7 +40,7 @@ FEATURE_ORDER = (
 NEF_FIXED_FEATURES = ('nef-uncompressed', 'nef-compressed')
 NEF_COMPRESSION_FEATURES = ('nef-menu',) + NEF_FIXED_FEATURES
 IMU_FEATURES = ('gyro-evr', 'imu-embedding')
-EXPERIMENTAL_FEATURES = ('battery-percent', 'auto-photo-lut', 'composition-guide', 'frame-probe')  # experimental menu pages not camera-verified
+EXPERIMENTAL_FEATURES = ('battery-percent', 'auto-photo-lut', 'composition-guide', 'frame-probe', 'fn-lut-dial')  # experimental menu pages not camera-verified
 # Replaced in full by custom-disp (still available as standalone opt-in presets).
 SUPERSEDED_FEATURES = ('liveview-dual', 'level-type-a')
 FULL_FEATURES = tuple(
@@ -72,6 +73,7 @@ MENU_FEATURES = (
     'focus-lock',
     'level-type-a',
     'iso-double-click',
+    'fn-lut-dial',
 )
 
 PRESETS = ('full',) + FEATURE_ORDER
@@ -105,6 +107,9 @@ def resolve_presets(preset='full'):
         raise ValueError('custom-disp includes per-page Type A level: do not also select level-type-a')
     if 'level-type-a' in features and 'focus-lock' not in features:
         raise ValueError('level-type-a requires focus-lock')
+    # Fn+dial LUT cycling shares the Fn dequeue hook and the plut state.
+    if 'fn-lut-dial' in features:
+        features.update(('photo-lut', 'iso-double-click'))
     if 'battery-percent' in features and 'focus-lock' in features:
         raise ValueError('battery-percent and focus-lock share the live-view image draw hook')
     return list(dict.fromkeys(selected)), [f for f in FEATURE_ORDER if f in features]
@@ -165,6 +170,7 @@ def build(source, preset='full', *, tail_base=None, card=False, resident=None, r
             level='level-type-a' in features,
             cdisp='custom-disp' in features,
             isodbl='iso-double-click' in features,
+            fnlut='fn-lut-dial' in features,
             build_tag=build_tag,
             resident_id=resident_id,
             feature_count=len(features),
@@ -224,7 +230,7 @@ def build(source, preset='full', *, tail_base=None, card=False, resident=None, r
         af_frame_colour.add(plan)
     if 'iso-double-click' in features:
         from .features.photo import iso_double_click
-        iso_double_click.add(plan)
+        iso_double_click.add(plan, fnlut='fn-lut-dial' in features)
     if 'focal-length' in features:
         from .features.photo import focal_length
         focal_length.add(plan)
