@@ -6,8 +6,8 @@ Experimental preset `frame-probe`, not included in `full`. Menu item
 borrow the unused tail of the modules reservation (216..221 kept) and are
 not camera-verified.
 
-When On, the overlay samples the LCD luma plane about twice a second and
-draws an 18x12 grayscale thumbnail (40px cells over 720x480) at the top
+When On, the overlay samples the LCD luma plane about once a second and
+draws a 12x8 grayscale thumbnail (60px cells over 720x480) at the top
 left, a green sample-count bar and a yellow read-elapsed bar below it.
 Between samples the cached thumbnail is redrawn. If any gate fails, a red
 status bar is drawn and no pixels are read.
@@ -20,10 +20,13 @@ status bar is drawn and no pixels are read.
   the four readable RAM ranges, SMP registry checks, cache invalidation via
   `RANGE_SERVICE` (0x10035AAC) before reading. This is existing in-project
   evidence from the AF tracker path.
-- This preset's sampling, thumbnail drawing and timing bars are new and
-  **not camera-verified**. Whether the sampled plane is the current live
-  view frame (freshness, tearing, buffer rotation) is exactly what G1 must
-  prove on camera.
+- Camera-verified 2026-12-27: the thumbnail follows the live picture, so
+  the sampled plane is the current live view frame (G1 frame source
+  confirmed). The same test showed lag plus broken playback/menu while On:
+  overlay extras run on every OSD draw, so the draw now self-gates with
+  the ready banner's live-view checks (draw target, view kind, UI phase,
+  overlay-busy flags) and does nothing in menus/playback; grid reduced
+  18x12 -> 12x8 and sampling 2 Hz -> 1 Hz. Re-verify on camera.
 
 ## Camera verification
 

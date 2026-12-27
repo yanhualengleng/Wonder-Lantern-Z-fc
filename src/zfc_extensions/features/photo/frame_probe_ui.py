@@ -10,7 +10,7 @@ not camera-verified. Default Off; experimental preset only.
 import struct
 from ...assembly import assemble, constant as c, invoke as n
 from ..menu.slots import BLOCKS, shared_choice
-from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top
+from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top, liveview_gate
 
 PAGE_INDEX = 990
 LABELS = ('Off', 'On')
@@ -20,8 +20,8 @@ TITLE_SLOT, LABEL_SLOT, MARK_SLOT = shared_choice('frameprobe')
 ROOT_SLOT, CURRENT_SLOT = BLOCKS['frameprobe_root'][0], BLOCKS['frameprobe_value'][0]
 MAGIC = 0x31504657  # WFP1
 TITLE = 'Frame probe (G1)'
-GRID_COLS, GRID_ROWS = 18, 12          # 40px cells over 720x480
-SAMPLE_INTERVAL_MS = 500               # ~2 Hz sampling, redraw cache between
+GRID_COLS, GRID_ROWS = 12, 8           # 60px cells over 720x480 (96 rects/frame, was 216)
+SAMPLE_INTERVAL_MS = 1000              # 1 Hz sampling, redraw cache between
 SIZES = dict(frameprobe_get=96, frameprobe_labels=384, frameprobe_page_labels=384,
              frameprobe_open=160, frameprobe_action=320, frameprobe_save=640,
              frameprobe_restore=640, frameprobe_close=128, frameprobe_draw=2560)
@@ -49,8 +49,8 @@ def prepare(plan, f, resources, allocation_size):
     call = lambda name: n(f[name])
     from ..sound.settings import settings_code
     persistence = settings_code(f, path, state_get='frameprobe_get', close='frameprobe_close',
-        magic=MAGIC, enabled_offset=8, selected_offset=0, fd_offset=4,
-        enabled_max=0, selected_max=ROWS - 1, load_sound=False)
+        magic=MAGIC, enabled_offset=0, selected_offset=0, fd_offset=4,
+        enabled_max=ROWS - 1, selected_max=ROWS - 1, load_sound=False)
     codes = {new: persistence[old] for old, new in (
         ('save_settings', 'frameprobe_save'), ('restore_settings', 'frameprobe_restore'),
         ('settings_close', 'frameprobe_close'))}
@@ -91,7 +91,7 @@ def prepare(plan, f, resources, allocation_size):
             f"{c('r0', base)}cmp r4,r0;blo ram_next{i};"
             f"{c('r0', base + size)}cmp r6,r0;bls ram_ok;ram_next{i}:"
             for i, (base, size) in enumerate(ram))
-        plan.put(draw, assemble(f'''push {{r4-r11,lr}};sub sp,#32;
+        plan.put(draw, assemble(f'''push {{r4-r11,lr}};sub sp,#32;{liveview_gate(plan.profile.data)}
             {n(enabled)}cmp r0,#0;beq done;mov r4,r0;ldr r0,[r4];cmp r0,#1;bne done;
             add r9,r4,#16;
             {c('r0', ms_clock)}ldr r10,[r0];
@@ -120,8 +120,8 @@ def prepare(plan, f, resources, allocation_size):
             dsb;
             add r8,r9,#16;movs r6,#0;
             sample_row:movs r7,#0;
-            sample_col:movs r0,#40;mul r0,r6,r0;adds r0,#16;mul r0,r5,r0;
-            movs r1,#40;mul r1,r7,r1;adds r1,#16;add r0,r0,r1;add r0,r0,r4;
+            sample_col:movs r0,#60;mul r0,r6,r0;adds r0,#28;mul r0,r5,r0;
+            movs r1,#60;mul r1,r7,r1;adds r1,#28;add r0,r0,r1;add r0,r0,r4;
             ldr r0,[r0];
             and r1,r0,#255;lsrs r2,r0,#8;and r2,r2,#255;add r1,r1,r2;
             lsrs r2,r0,#16;and r2,r2,#255;add r1,r1,r2;
@@ -140,9 +140,9 @@ def prepare(plan, f, resources, allocation_size):
             draw_row:movs r11,#0;
             draw_col:ldrb r0,[r8];adds r8,#1;
             orr r7,r0,r0,lsl #8;orr r7,r7,r0,lsl #16;{c('r0', 0xFF000000)}orr r7,r7,r0;
-            movs r0,#14;mul r0,r11,r0;adds r0,#8;
-            movs r1,#14;mul r1,r6,r1;adds r1,#8;
-            movs r2,#13;movs r3,#13;bl rect_line;
+            movs r0,#20;mul r0,r11,r0;adds r0,#8;
+            movs r1,#20;mul r1,r6,r1;adds r1,#8;
+            movs r2,#19;movs r3,#19;bl rect_line;
             adds r11,#1;cmp r11,#{GRID_COLS};blo draw_col;
             adds r6,#1;cmp r6,#{GRID_ROWS};blo draw_row;
             b bars;

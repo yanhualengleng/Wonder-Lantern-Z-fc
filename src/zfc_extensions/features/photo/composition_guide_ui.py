@@ -6,9 +6,9 @@ from ...assembly import assemble, constant as c, invoke as n
 from . import composition_guide_logic as logic
 from .ghost_format import FILE_BYTES, GHOST_PATH, GRID_W, GRID_H, CELL, HEADER_BYTES, PAYLOAD_BYTES
 from ..menu.slots import BLOCKS, shared_choice_multi, shared
-from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top
+from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top, liveview_gate
 
-PAGE_INDEX = 989
+PAGE_INDEX = 991  # 989 is custom-disp DETAIL_INDEX; collision crashed page entry
 LABELS = ('Guide: Off', 'Target: Thirds', 'Ghost: Off', 'Ghost opacity: 25%')
 ROWS = 4
 DEFAULT = 0
@@ -53,8 +53,8 @@ def prepare(plan, f, resources, allocation_size):
     call = lambda name: n(f[name])
     from ..sound.settings import settings_code
     persistence = settings_code(f, path, state_get='compguide_get', close='compguide_close',
-        magic=MAGIC, enabled_offset=8, selected_offset=0, fd_offset=4,
-        enabled_max=0, selected_max=63, load_sound=False)
+        magic=MAGIC, enabled_offset=0, selected_offset=0, fd_offset=4,
+        enabled_max=63, selected_max=63, load_sound=False)
     codes = {new: persistence[old] for old, new in (
         ('save_settings', 'compguide_save'), ('restore_settings', 'compguide_restore_cfg'),
         ('settings_close', 'compguide_close'))}
@@ -71,15 +71,15 @@ def prepare(plan, f, resources, allocation_size):
     # Compose each label from packed fields and place it in its dedicated row slot.
     for idx, (shift, mask, table, count) in enumerate(((0,1,0,2),(1,3,1,3),(3,1,2,2),(4,3,3,3))):
         src = row_tables[table]
-        page_code.append(f"mov r5,r6;cmp r5,#0;beq row{idx}_zero;ldr r5,[r5];{'' if shift == 0 else f'lsr r5,r5,#{shift};'}and r5,r5,#{mask};b row{idx}_idx;row{idx}_zero:movs r5,#0;row{idx}_idx:")
+        page_code.append(f"mov r5,r6;cmp r5,#0;beq row{idx}_zero;ldr r5,[r5];{'' if shift == 0 else f'lsr r5,r5,#{shift};'}and r5,r5,#{mask};cmp r5,#{count};blo row{idx}_idx;movs r5,#0;b row{idx}_idx;row{idx}_zero:movs r5,#0;row{idx}_idx:")
         page_code.append(f"{c('r0', src)}ldr r0,[r0,r5,lsl #2];{c('r1', LABEL_SLOTS[idx])};movs r2,#0;{call('text')}")
         page_code.append(f"{c('r0', strings['empty'])}{c('r1', MARK_SLOTS[idx])};movs r2,#0;{call('text')}")
     page_code.append('movs r0,#0;pop {r4-r7,pc};')
     codes['compguide_page_labels'] = ''.join(page_code)
-    codes['compguide_open'] = f'''push {{r4,lr}};{list_top(page_offset)}{call('compguide_page_labels')}
+    codes['compguide_open'] = f'''push {{r4,lr}};{call('ensure')}cmp r0,#0;beq done;{list_top(page_offset)}{call('compguide_page_labels')}
         movs r0,#2;{c('r1', PAGE_INDEX)}{n(UI_OPEN_PAGE)}{call('get')}{c('r1', page_offset)}add r0,r0,r1;
-        COMP_IDS;ldr r1,[r1];{n(UI_FOCUS_ROW)}{call('compguide_get')}cmp r0,#0;beq done;ldr r0,[r0];tst r0,#8;beq done;
-        {call('compguide_ghost_load')}done:movs r0,#0;pop {{r4,pc}};'''
+        COMP_IDS;ldr r1,[r1];{n(UI_FOCUS_ROW)}
+        done:movs r0,#0;pop {{r4,pc}};'''
     codes['compguide_action'] = f'''push {{r4-r7,lr}};mov r4,r0;ldrh r5,[r4,#22];ldrh r0,[r4,#24];add r5,r5,r0;cmp r5,#3;bhi done;
         {call('compguide_get')}cmp r0,#0;beq done;mov r6,r0;ldr r7,[r6];cmp r5,#0;bne row1;
         eor r7,r7,#1;b store;row1:cmp r5,#1;bne row2;lsr r0,r7,#1;ands r0,r0,#3;adds r0,#1;cmp r0,#3;blo target_ok;movs r0,#0;
@@ -116,7 +116,7 @@ def prepare(plan, f, resources, allocation_size):
         # Runtime map: seq 0, last_ms 4, status 8, count 12, geom_ms 16, noface 20,
         # faces[4] 24..87, target x/y 88/92, aligned 96, last_valid 100, valid_since 104,
         # level 108, previous center 112/116, velocity 120/124, ghost_status 128.
-        plan.put(draw, assemble(f'''push {{r4-r11,lr}};sub sp,#32;{call('compguide_get')}cmp r0,#0;beq done;mov r4,r0;ldr r5,[r4];
+        plan.put(draw, assemble(f'''push {{r4-r11,lr}};sub sp,#32;{liveview_gate(plan.profile.data)}{call('compguide_get')}cmp r0,#0;beq done;mov r4,r0;ldr r5,[r4];
             tst r5,#9;beq done;str r5,[sp,#8];add r9,r4,#16;
             {c('r0', blend)}movs r1,#0;{n(geti)}str r0,[sp,#0];{c('r0', blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
             {c('r0', blend)}movs r1,#1;{c('r2', 1)}{n(seti)}{c('r0', blend_src)}movs r1,#1;{c('r2', 1)}{n(seti)}

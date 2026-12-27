@@ -32,6 +32,23 @@ def list_top(page_offset, state='r0'):
     return (f"{constant('r1', page_offset)}add r1,{state},r1;movs r2,#0;"
             "strh r2,[r1,#22];strh r2,[r1,#24];")
 
+def liveview_gate(data, done='done'):
+    """Branch to ``done`` unless photo live view is the active OSD surface.
+
+    Same five checks the camera-verified ready banner uses (draw target,
+    view kind, UI service phase, both overlay-busy flags). Overlay extras
+    run on every OSD draw, including menus and playback, so each extra
+    must self-gate before sampling or drawing. Clobbers r0 only.
+    """
+    busy0, busy1 = data['overlay_busy']
+    return (f"{constant('r0', data['draw_target'])}ldrb r0,[r0];"
+            f"cmp r0,#{data['osd_target']};bne {done};"
+            f"{constant('r0', data['view_kind'])}ldrb r0,[r0];cmp r0,#0;bne {done};"
+            f"{constant('r0', data['ui_service_phase'])}ldrb r0,[r0];"
+            f"cmp r0,#1;beq gate_phase_ok;cmp r0,#2;bne {done};gate_phase_ok:"
+            f"{constant('r0', busy0)}ldr r0,[r0];cmp r0,#0;bne {done};"
+            f"{constant('r0', busy1)}ldr r0,[r0];cmp r0,#0;bne {done};")
+
 
 def ui_code(f, strings, errors, anchor_table, template, child_templates, pages=(), sidebar_parent=None,
             group=None, sound=None, popup_offset=None, allocation_size=None, ensure_root=False, states=()):
