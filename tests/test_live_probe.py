@@ -22,7 +22,7 @@ class LiveProbeTests(unittest.TestCase):
         self.assertEqual(probe.PAGE_INDEX, 995)
         self.assertEqual(probe.LABELS, ('Off', 'On'))
         self.assertEqual(probe.DEFAULT, 0)
-        focus = [c for c in framework.CATEGORIES if c[0] == 'focus'][0]
+        focus = [c for c in framework.CATEGORIES if c[0] == 'lab'][0]
         self.assertIn('liveprobe', focus[2])
 
     def test_slots_do_not_overlap(self):

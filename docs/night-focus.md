@@ -1,7 +1,7 @@
 # Night & focus （星空红光 / 星光视图 / 对焦跳变确认）
 
 The experimental `night-focus` preset adds one page, **Night & focus**, under
-Focus & display (page index 994, root/current text slots 283/284, row labels
+Experimental category (page index 994, root/current text slots 283/284, row labels
 from the shared `choice6` pool). It has three independent toggles, all Off by
 default, persisted in the versioned `ZFC/WL.CFG` settings store under the
 `WNF1` tag (legacy fallback `A:\WL-NIGHT.CFG`). `full` does not include this
@@ -58,7 +58,7 @@ the assembly mirrors the unit-tested `JumpDetector` state machine.
 
 ## Camera verification checklist
 
-- Menu: Night & focus opens under Focus & display; three rows toggle
+- Menu: Night & focus opens under Experimental; three rows toggle
   Off/On; root value shows Off only when all three are Off.
 - Clean settings state: all three default Off; after enabling and
   restarting, selections are restored.

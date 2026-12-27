@@ -21,7 +21,7 @@ class NightFocusTests(unittest.TestCase):
         self.assertEqual(night.PAGE_INDEX, 994)
         self.assertEqual(night.ROWS, 3)
         self.assertEqual(night.DEFAULT, 0)
-        self.assertIn('night', framework.CATEGORIES[2][2])  # focus category
+        self.assertIn('night', next(m for k, _, m in framework.CATEGORIES if k == 'lab'))
         # Page guard: no other feature module claims 994.
         from zfc_extensions.features.photo import (composition_guide_ui,
                                                   fn_lut_ui, frame_probe_ui)
@@ -36,9 +36,7 @@ class NightFocusTests(unittest.TestCase):
                  for s in range(b, b + n)]
         self.assertFalse({283, 284} & set(owned))
         # Parallel lines own 281/282/285/286: this branch must not claim them.
-        self.assertFalse({281, 282, 285, 286} & set(owned) & {281, 282, 285, 286})
-        self.assertFalse({281, 282, 285, 286} &
-                         {s for b, n in slots.BLOCKS.values() for s in range(b, b + n)})
+        self.assertTrue({281, 282, 285, 286} <= set(owned))  # cloud/liveprobe merged allocation
         self.assertIn('night', slots.SHARED_POOLS['choice6']['pages'])
         pool = slots.shared('choice6', 'night')
         self.assertTrue(set(night.LABEL_SLOTS + night.MARK_SLOTS) <= set(pool))

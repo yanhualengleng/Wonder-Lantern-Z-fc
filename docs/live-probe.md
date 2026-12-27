@@ -1,7 +1,7 @@
 # Live probe L0 (read-only experiment)
 
 Experimental preset `live-probe`, not included in `full`. Menu item
-"Live probe (L0)" under Focus & display, Off by default, saved in
+"Live probe (L0)" under Experimental category, Off by default, saved in
 `A:\WL-LIVEPROBE.CFG` (tag **WLV1**, a new marker; not WLP1/WCL1).
 Page index 995; root/current text slots 285/286 (`netpr` shrunk
 278+9 → 278+3 to free them; 281–284 belong to a parallel line and are

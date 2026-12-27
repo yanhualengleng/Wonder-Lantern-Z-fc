@@ -31,7 +31,7 @@ class CloudColorTests(unittest.TestCase):
     def test_page_and_category(self):
         self.assertEqual(ui.PAGE_INDEX, 993)
         self.assertEqual(ui.ROWS, 3)
-        effects = dict((k, m) for k, _, m in framework.CATEGORIES)['effects']
+        effects = dict((k, m) for k, _, m in framework.CATEGORIES)['lab']
         self.assertIn('cloud', effects)
         # No other feature page uses 993.
         import glob
@@ -53,7 +53,7 @@ class CloudColorTests(unittest.TestCase):
         self.assertFalse({281, 282} & set(owned))
         self.assertFalse({281, 282} & slots.STOCK_SLOTS)
         # 283..286 stay free for the parallel line.
-        self.assertFalse({283, 284, 285, 286} & set(owned))
+        self.assertTrue({283, 284, 285, 286} <= set(owned))  # night/liveprobe merged allocation
         self.assertIn('cloud', slots.SHARED_POOLS['choice6']['pages'])
         self.assertTrue(set(ui.LABEL_SLOTS + ui.MARK_SLOTS)
                         <= set(slots.SHARED_POOLS['choice6']['slots']))

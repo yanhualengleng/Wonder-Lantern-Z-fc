@@ -27,12 +27,11 @@ HOOK_SITES = (
 
 CATEGORIES = (
     ('photo', 'Photo', ('aspect', 'zebra', 'nef', 'isodbl')),
-    ('effects', 'Image effects', ('plut', 'plutst', 'autolut', 'cloud', 'fnlut', 'soft', 'skin', 'grain', 'stamp')),
-    ('focus', 'Focus & display', ('trk3d', 'afcol', 'aftrk', 'flock', 'level', 'cdisp', 'portrait', 'compguide', 'frameprobe')),
     ('effects', 'Image effects', ('plut', 'plutst', 'autolut', 'fnlut', 'soft', 'skin', 'grain', 'stamp')),
-    ('focus', 'Focus & display', ('trk3d', 'afcol', 'aftrk', 'flock', 'level', 'cdisp', 'portrait', 'compguide', 'frameprobe', 'night', 'liveprobe')),    ('video', 'Video', ('bitrate', 'gyro')),
+    ('focus', 'Focus & display', ('trk3d', 'afcol', 'aftrk', 'flock', 'level', 'cdisp', 'portrait', 'compguide', 'frameprobe')),
+    ('video', 'Video', ('bitrate', 'gyro')),
     ('sound', None, ('sound',)),
-    ('lab', 'Experimental', ('modules', 'mods')),
+    ('lab', 'Experimental', ('cloud', 'night', 'liveprobe', 'modules', 'mods')),
 )
 CATEGORY_PAGES = dict(photo=970, focus=971, video=972, lab=973, effects=985)
 CATEGORY_TITLE_SLOTS = dict(

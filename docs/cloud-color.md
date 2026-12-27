@@ -3,7 +3,7 @@
 Experimental preset `cloud-color`, **not included in `full`**, default Off,
 not camera-verified. Selecting it also pulls in `photo-lut`, whose MIPU
 live-view preview path it rides. Menu item "Cloud color" under
-Image effects, page index 993, root/current text slots 281/282 (unused tail
+Experimental category, page index 993, root/current text slots 281/282 (unused tail
 of the netpr reservation; 283–286 belong to a parallel line), row labels
 share the choice6 pool. Selection is saved in `ZFC/WL.CFG` under tag `WCL1`
 (word 0 = cloud slot 0–16, word 1 = photo LUT history slot, words 2–3
@@ -54,7 +54,7 @@ official Nikon release. No Nikon cloud recipes are bundled or redistributed
   like the photo LUT preview. Standard Picture Control base guarding and
   the i-menu dial are C2, not in this experiment.
 
-Note: Image effects holds at most 8 rows; `full cloud-color` fits, but
+Note: placed in Experimental category (8-row category limit).
 adding both `auto-photo-lut` and `fn-lut-dial` on top exceeds the category
 page and the build refuses it.
 
