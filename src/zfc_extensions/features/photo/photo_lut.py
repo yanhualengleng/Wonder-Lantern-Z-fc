@@ -994,17 +994,18 @@ def _slot_cache_and_hud_asm(mipu_buf, cache_addr, hdr_buf, off_str, empty_str,
         'ap_clrex:clrex;'
         'ap_ref_ok:movs r7,#1;b ap_refresh;'
         f'ap_slot:cmp r5,#{LUT_SLOTS};bhi ap_fail;'
-        # Cloud mutual exclusion (RAM only; plut UI also clears + saves):
-        # applying a photo LUT slot clears cloud selected/loaded/status.
-        + (f'{c("r0", cloud_state_offset_cell)}ldr r0,[r0];cmp r0,#0;beq ap_cc_done;'
-           f'mov r12,r0;{n(get)}cmp r0,#0;beq ap_cc_done;add r0,r0,r12;'
-           'movs r1,#0;str r1,[r0];str r1,[r0,#12];str r1,[r0,#16];dmb ish;ap_cc_done:'
-           if cloud_state_offset_cell and get else '')
         + f'{c("r6", cache_addr)}ldr r0,[r6,#0];tst r0,#1;bne ap_cached;'
         'tst r9,#1;bne ap_fail;'
         'movs r0,#0;bl plut_scan_slots;'
         f'ap_cached:subs r0,r5,#1;movw r1,#{CACHE_ENTRY_BYTES};mul r0,r0,r1;adds r0,#4;add r6,r6,r0;'
-        'ldr r7,[r6,#0];movs r0,#0;str r0,[r8,#0];dmb sy;'
+        # Cloud mutual exclusion (RAM only; plut UI also clears + saves):
+        # clear cloud state only once the apply can no longer fail, so a
+        # cache-miss ap_fail does not orphan the cloud table in mipu_buf.
+        + (f'{c("r0", cloud_state_offset_cell)}ldr r0,[r0];cmp r0,#0;beq ap_cc_done;'
+           f'mov r12,r0;{n(get)}cmp r0,#0;beq ap_cc_done;add r0,r0,r12;'
+           'movs r1,#0;str r1,[r0];str r1,[r0,#12];str r1,[r0,#16];dmb ish;ap_cc_done:'
+           if cloud_state_offset_cell and get else '')
+        + 'ldr r7,[r6,#0];movs r0,#0;str r0,[r8,#0];dmb sy;'
         'tst r7,#2;beq ap_clr_done;'
         f'adds r0,r6,#40;adds r1,r8,#4;movs r2,#{(MIPU_TOTAL_BYTES - 4) // 4};'
         'ap_cp:ldr r3,[r0],#4;str r3,[r1],#4;subs r2,#1;bne ap_cp;'
