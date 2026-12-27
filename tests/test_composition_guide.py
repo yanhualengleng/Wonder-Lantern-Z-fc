@@ -3,6 +3,7 @@ import unittest
 from zfc_extensions import build
 from zfc_extensions.features.menu import framework
 from zfc_extensions.features.photo import composition_guide_ui as guide
+from zfc_extensions.features.photo import composition_guide_logic as logic
 
 
 class CompositionGuideTests(unittest.TestCase):
@@ -27,6 +28,49 @@ class CompositionGuideTests(unittest.TestCase):
             framework.BLOCKS['level_root'][0], framework.BLOCKS['level_value'][0],
             framework.BLOCKS['category'][0], framework.BLOCKS['category'][0] + 1,
         })
+
+    def test_snapshot_classification_and_multiple_faces(self):
+        face = logic.Face(240, 160, 20)
+        self.assertEqual(logic.classify_snapshot(-1).status, logic.SnapshotStatus.UNAVAILABLE)
+        self.assertEqual(logic.classify_snapshot(9).status, logic.SnapshotStatus.UNAVAILABLE)
+        self.assertEqual(logic.classify_snapshot(0).status, logic.SnapshotStatus.NO_FACE)
+        snap = logic.classify_snapshot(2, (face, face))
+        self.assertEqual(snap.status, logic.SnapshotStatus.VALID)
+        self.assertTrue(snap.multiple)
+        self.assertEqual(snap.face_count, 2)
+
+    def test_face_mapping_and_geometry(self):
+        face = logic.map_face(128, 128, 32)
+        self.assertEqual(face.center_x, (128 * 447 >> 8) + 15)
+        self.assertEqual(face.center_y, (128 * 413 >> 8) + 33)
+        self.assertEqual(face.half_width, (32 * 182 >> 8) + 9)
+        geom = logic.face_geometry(logic.Face(240, 160, 20))
+        self.assertEqual(geom['target'], (240, 160))
+        self.assertEqual(geom['center_offset'], (0.0, 0.0))
+        self.assertEqual(geom['headroom'], 140 / 480)
+        self.assertAlmostEqual(geom['area_ratio'], 1600 / (720 * 480))
+
+    def test_hysteresis_expiry_and_no_face_confirmation(self):
+        state = logic.GuideState()
+        snap = logic.classify_snapshot(1, (logic.Face(300, 160, 20),))
+        geometry = logic.face_geometry(snap.faces[0])
+        state.update(snap, 100, geometry)
+        self.assertFalse(state.aligned)
+        aligned = logic.classify_snapshot(1, (logic.Face(249, 160, 20),))
+        state.update(aligned, 120, logic.face_geometry(aligned.faces[0]))
+        self.assertTrue(state.aligned)
+        empty = logic.classify_snapshot(0)
+        self.assertIsNotNone(state.update(empty, 130))
+        self.assertIsNone(state.update(empty, 140))
+        state.update(snap, 200, geometry)
+        unavailable = logic.classify_snapshot(10)
+        self.assertIsNotNone(state.update(unavailable, 499))
+        self.assertIsNone(state.update(unavailable, 501))
+
+    def test_multi_face_disables_single_person_recommendation(self):
+        state = logic.GuideState()
+        snap = logic.classify_snapshot(2, (logic.Face(240, 160, 20), logic.Face(480, 320, 20)))
+        self.assertIsNone(state.update(snap, 10, logic.face_geometry(snap.faces[0])))
 
 
 if __name__ == '__main__':
