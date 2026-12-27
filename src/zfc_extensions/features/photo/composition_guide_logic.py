@@ -13,9 +13,38 @@ GEOMETRY_INTERVAL_MS = 67
 ENTER_DEVIATION = 0.05
 ALIGN_DEVIATION = 0.03
 NO_FACE_CONFIRMATIONS = 2
+DEGRADE_HOLD_MS = 750
+DEGRADE_NO_FACE_CONFIRMATIONS = 2
 X_MUL, X_ADD = 447, 15
 Y_MUL, Y_ADD = 413, 33
 FACE_HALF_MUL, FACE_HALF_ADD, EYE_HALF = 182, 9, 8
+
+
+class TargetMode(Enum):
+    THIRDS = "thirds"
+    CENTER = "center"
+    GOLDEN = "golden"
+
+
+def _target_mode(mode):
+    if isinstance(mode, TargetMode):
+        return mode
+    try:
+        return TargetMode(mode)
+    except (ValueError, TypeError):
+        return TargetMode.THIRDS
+
+
+def target_points(mode=TargetMode.THIRDS):
+    """Return candidate composition points for a target mode."""
+    mode = _target_mode(mode)
+    if mode is TargetMode.CENTER:
+        return ((FRAME_WIDTH / 2, FRAME_HEIGHT / 2),)
+    if mode is TargetMode.GOLDEN:
+        ratios = (0.382, 0.618)
+    else:
+        ratios = (1 / 3, 2 / 3)
+    return tuple((FRAME_WIDTH * x, FRAME_HEIGHT * y) for x in ratios for y in ratios)
 
 
 class SnapshotStatus(Enum):
@@ -59,12 +88,9 @@ def map_face(raw_x, raw_y, raw_scale=0, eye_points=False):
     return Face(x, y, half, bool(eye_points))
 
 
-def face_geometry(face):
-    """Return thirds intersection, normalized composition metrics, and direction."""
-    thirds_x = (FRAME_WIDTH / 3, FRAME_WIDTH * 2 / 3)
-    thirds_y = (FRAME_HEIGHT / 3, FRAME_HEIGHT * 2 / 3)
-    target_x = min(thirds_x, key=lambda x: abs(face.center_x - x))
-    target_y = min(thirds_y, key=lambda y: abs(face.center_y - y))
+def face_geometry(face, mode=TargetMode.THIRDS):
+    """Return nearest target, normalized composition metrics, and direction."""
+    target_x, target_y = min(target_points(mode), key=lambda p: (face.center_x-p[0])**2 + (face.center_y-p[1])**2)
     dx = (face.center_x - target_x) / FRAME_WIDTH
     dy = (face.center_y - target_y) / FRAME_HEIGHT
     width = 2 * face.half_width
@@ -79,6 +105,112 @@ def face_geometry(face):
         "bounds": (face.center_x - face.half_width, top,
                    face.center_x + face.half_width, face.center_y + face.half_width),
     }
+
+
+class DegradeLevel(Enum):
+    DYNAMIC = "dynamic"
+    MULTI = "multi"
+    STATIC = "static"
+    HIDDEN = "hidden"
+
+
+class DegradeState:
+    """Overlay fallback state. Events are valid_single, valid_multi, no_face, unavailable.
+
+    After a valid single face, temporary loss is predicted for 750 ms. Two empty
+    confirmations downgrade to static immediately. Two valid singles are needed
+    to restore dynamic geometry after a downgrade.
+    """
+    def __init__(self):
+        self.level = DegradeLevel.HIDDEN
+        self.last_center = None
+        self.velocity = (0.0, 0.0)
+        self.last_valid_ms = None
+        self.no_face_count = 0
+        self.recovery_count = 0
+
+    def update(self, event, now_ms, center=None, velocity=None):
+        if event not in ("valid_single", "valid_multi", "no_face", "unavailable"):
+            raise ValueError("unknown degradation event")
+        now_ms = int(now_ms)
+        if event == "valid_single":
+            if center is None:
+                raise ValueError("valid_single requires center")
+            if velocity is not None:
+                self.velocity = tuple(velocity)
+            elif self.last_center is not None and self.last_valid_ms is not None and now_ms > self.last_valid_ms:
+                dt = now_ms - self.last_valid_ms
+                self.velocity = ((center[0]-self.last_center[0])/dt, (center[1]-self.last_center[1])/dt)
+            self.last_center = tuple(center)
+            self.last_valid_ms = now_ms
+            self.no_face_count = 0
+            if self.level is DegradeLevel.DYNAMIC:
+                self.recovery_count = 0
+            else:
+                self.recovery_count += 1
+                if self.recovery_count >= 2:
+                    self.level = DegradeLevel.DYNAMIC
+                    self.recovery_count = 0
+            if self.level is DegradeLevel.DYNAMIC:
+                return self.level, self.last_center
+            return self.level, None
+        if event == "valid_multi":
+            self.last_valid_ms = now_ms
+            self.no_face_count = 0
+            self.recovery_count = 0
+            self.last_center = None
+            self.level = DegradeLevel.MULTI
+            return self.level, None
+        self.recovery_count = 0
+        if event == "no_face":
+            self.no_face_count += 1
+            if self.no_face_count >= DEGRADE_NO_FACE_CONFIRMATIONS:
+                self.level = DegradeLevel.STATIC
+                return self.level, None
+            if self.level is DegradeLevel.MULTI and self.last_valid_ms is not None and now_ms - self.last_valid_ms <= DEGRADE_HOLD_MS:
+                return self.level, None
+        if self.last_valid_ms is not None and now_ms - self.last_valid_ms <= DEGRADE_HOLD_MS and self.last_center is not None:
+            dt = max(0, now_ms - self.last_valid_ms)
+            px = self.last_center[0] + self.velocity[0] * dt
+            py = self.last_center[1] + self.velocity[1] * dt
+            return self.level, (min(max(px, 0), FRAME_WIDTH), min(max(py, 0), FRAME_HEIGHT))
+        self.level = DegradeLevel.STATIC if self.last_valid_ms is not None else DegradeLevel.HIDDEN
+        return self.level, None
+
+
+GUIDE_BIT = 0
+TARGET_SHIFT = 1
+GHOST_BIT = 3
+OPACITY_SHIFT = 4
+OPACITY_LEVELS = (25, 50, 75)
+OPACITY_ALPHA = (0x40, 0x80, 0xC0)
+
+
+def pack_guide_config(guide_on, target_mode, ghost_on, ghost_opacity_idx):
+    mode = _target_mode(target_mode)
+    target = (TargetMode.THIRDS, TargetMode.CENTER, TargetMode.GOLDEN).index(mode)
+    opacity = min(max(int(ghost_opacity_idx), 0), len(OPACITY_LEVELS)-1)
+    return int(bool(guide_on)) | (target << TARGET_SHIFT) | (int(bool(ghost_on)) << GHOST_BIT) | (opacity << OPACITY_SHIFT)
+
+
+def unpack_guide_config(value):
+    """Decode config, accepting legacy 0/1 and falling back safely on invalid values."""
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        value = -1
+    if value in (0, 1):
+        return {"guide_on": bool(value), "target_mode": TargetMode.THIRDS, "ghost_on": False, "ghost_opacity_idx": 0}
+    if value < 0 or value > 0x3F:
+        value = 0
+    target = (value >> TARGET_SHIFT) & 3
+    if target > 2:
+        target = 0
+    opacity = (value >> OPACITY_SHIFT) & 3
+    if opacity > 2:
+        opacity = 0
+    return {"guide_on": bool(value & 1), "target_mode": (TargetMode.THIRDS, TargetMode.CENTER, TargetMode.GOLDEN)[target],
+            "ghost_on": bool(value & (1 << GHOST_BIT)), "ghost_opacity_idx": opacity}
 
 
 class GuideState:

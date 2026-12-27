@@ -72,6 +72,40 @@ class CompositionGuideTests(unittest.TestCase):
         snap = logic.classify_snapshot(2, (logic.Face(240, 160, 20), logic.Face(480, 320, 20)))
         self.assertIsNone(state.update(snap, 10, logic.face_geometry(snap.faces[0])))
 
+    def test_target_modes(self):
+        self.assertEqual(len(logic.target_points('thirds')), 4)
+        self.assertEqual(logic.target_points('center'), ((360, 240),))
+        self.assertEqual(len(logic.target_points('golden')), 4)
+        self.assertEqual(logic.face_geometry(logic.Face(360, 240, 12), 'center')['target'], (360, 240))
+
+    def test_degrade_hold_prediction_downgrade_and_recovery(self):
+        state = logic.DegradeState()
+        level, center = state.update('valid_single', 100, (710, 470), (1, 1))
+        self.assertEqual((level, center), (logic.DegradeLevel.HIDDEN, None))
+        self.assertEqual(state.update('valid_single', 110, (710, 470), (1, 1)),
+                         (logic.DegradeLevel.DYNAMIC, (710, 470)))
+        self.assertEqual(state.update('unavailable', 500), (logic.DegradeLevel.DYNAMIC, (720, 480)))
+        self.assertEqual(state.update('unavailable', 861), (logic.DegradeLevel.STATIC, None))
+        self.assertEqual(state.update('valid_single', 900, (200, 100)), (logic.DegradeLevel.STATIC, None))
+        self.assertEqual(state.update('valid_single', 910, (210, 110)), (logic.DegradeLevel.DYNAMIC, (210, 110)))
+
+    def test_degrade_multi_and_empty_confirmation(self):
+        state = logic.DegradeState()
+        self.assertEqual(state.update('valid_multi', 1)[0], logic.DegradeLevel.MULTI)
+        self.assertEqual(state.update('no_face', 2)[0], logic.DegradeLevel.MULTI)
+        self.assertEqual(state.update('no_face', 3), (logic.DegradeLevel.STATIC, None))
+
+    def test_guide_config_roundtrip_legacy_and_invalid(self):
+        for mode in logic.TargetMode:
+            for opacity in range(3):
+                config = logic.pack_guide_config(True, mode, True, opacity)
+                unpacked = logic.unpack_guide_config(config)
+                self.assertEqual(unpacked, dict(guide_on=True, target_mode=mode, ghost_on=True,
+                                                ghost_opacity_idx=opacity))
+        self.assertFalse(logic.unpack_guide_config(0)['guide_on'])
+        self.assertTrue(logic.unpack_guide_config(1)['guide_on'])
+        self.assertEqual(logic.unpack_guide_config(0xFF)['target_mode'], logic.TargetMode.THIRDS)
+
 
 if __name__ == '__main__':
     unittest.main()
