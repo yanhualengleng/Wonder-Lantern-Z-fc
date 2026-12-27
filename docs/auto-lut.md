@@ -34,3 +34,18 @@ PYTHONPATH=src python3 -m unittest tests.test_auto_lut_rules tests.test_auto_lut
 ## 与上游同步
 
 原版克隆保持干净作参照；本副本在 `feature/auto-lut-pose` 分支开发，新功能尽量放新文件、少改上游文件，降低合并冲突。上游更新时先更新原版克隆，再把 `origin/main` 合并进功能分支并跑测试。
+
+## Update (ghost-and-polish)
+
+- Live-view indicator: when the configured mode is recommend/auto, a small
+  bar at the top right shows amber (recommend, one pip) or green (auto, two
+  pips). Scene detection is still not connected, so the indicator shows the
+  configured mode only and never claims a judged scene.
+- Quick off: row 7 of the Auto photo LUT page sets the mode to Off in one
+  press (persisted). Row labels share the choice6 pool; the quick-off label
+  borrows one choice2 pool slot, its value slot is the shared empty slot.
+- LUT strength already exists upstream: Image effects → LUT strength
+  (100/75/50/25%, page 988, SWAR blending in photo_lut.py, included in
+  `full` via photo-lut). Verified by tests/test_photo_lut_strength.py; no
+  duplicate control was added. Preview mixing is scaled by
+  PREVIEW_MIX_QUARTERS, so live-view strength may look weaker than capture.
