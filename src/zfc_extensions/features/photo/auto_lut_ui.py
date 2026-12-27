@@ -8,7 +8,7 @@ from ...assembly import assemble, constant as c, invoke as n
 from ...host.photo_lut import SLOTS
 from ..menu.layout import EMPTY_SLOT
 from ..menu.slots import BLOCKS, shared
-from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top
+from ..menu.ui import UI_FOCUS_ROW, UI_OPEN_PAGE, list_top, liveview_gate
 from .auto_lut_config import AutoLutConfig
 from .auto_lut_rules import Scene
 
@@ -116,8 +116,8 @@ def prepare(plan, f, resources, allocation_size):
             row:{c('r0', labels)}ldr r0,[r0,r5,lsl #2];{c('r1', LABEL_SLOT)}add r1,r1,r5;movs r2,#0;{call('text')}
             movs r7,#0;cmp r4,#0;beq put;cmp r5,#0;bne scene_read;ldr r7,[r4];b put;
             scene_read:subs r0,r5,#1;movs r1,#5;mul r0,r1,r0;ldr r1,[r4,#4];lsr r7,r1,r0;and r7,r7,#31;
-            put:cmp r5,#0;bne slot;{c('r0', modes)}ldr r0,[r0,r7,lsl #2];b val;
-            slot:{c('r0', values)}ldr r0,[r0,r7,lsl #2];val:{c('r1', LABEL_SLOT)}add r1,r1,r5;movs r2,#0;{call('text')}
+            put:cmp r5,#0;bne slot;cmp r7,#2;bls mode_ok;movs r7,#0;mode_ok:{c('r0', modes)}ldr r0,[r0,r7,lsl #2];b val;
+            slot:cmp r7,#16;bls slot_ok;movs r7,#0;slot_ok:{c('r0', values)}ldr r0,[r0,r7,lsl #2];val:{c('r1', MARK_SLOT)}add r1,r1,r5;movs r2,#0;{call('text')}
             adds r5,#1;cmp r5,#6;blo row;
             {c('r0', resources.alloc('Quick off', ('一键关闭','一键关闭')))}{c('r1', LABEL_SLOTS[6])};movs r2,#0;{call('text')}
             {c('r0', resources.alloc(''))}{c('r1', MARK_SLOTS[6])};movs r2,#0;{call('text')};movs r0,#0;pop {{r4-r7,pc}};''',
@@ -138,7 +138,7 @@ def prepare(plan, f, resources, allocation_size):
         geti, seti = plan.profile.natives['vg_geti'], plan.profile.natives['vg_seti']
         blend = plan.profile.data['vg_blend']
         blend_src = plan.profile.data['vg_blend_src']
-        plan.put(draw, assemble(f'''push {{r4-r7,lr}};sub sp,#16;{call('autolut_get')}cmp r0,#0;beq done;ldr r4,[r0];cmp r4,#0;beq done;cmp r4,#2;bls mode_ok;movs r4,#0;mode_ok:cmp r4,#0;beq done;
+        plan.put(draw, assemble(f'''push {{r4-r7,lr}};sub sp,#16;{liveview_gate(plan.profile.data)}{call('autolut_get')}cmp r0,#0;beq done;ldr r4,[r0];cmp r4,#0;beq done;cmp r4,#2;bls mode_ok;movs r4,#0;mode_ok:cmp r4,#0;beq done;
             {c('r0',blend)}movs r1,#0;{n(geti)}str r0,[sp];{c('r0',blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
             {c('r0',blend)}movs r1,#1;{c('r2',1)}{n(seti)}{c('r0',blend_src)}movs r1,#1;{c('r2',1)}{n(seti)}
             cmp r4,#1;beq amber;{c('r7',0xFF00CC66)}b bar;amber:{c('r7',0xFFFFCC00)}

@@ -53,5 +53,22 @@ class TestAutoLutUiLogic(unittest.TestCase):
                     deserialize_config(words)
 
 
+class AutoLutPageCrashRegressionTests(unittest.TestCase):
+    """2026-12-27 camera crash entering the Auto photo LUT subpage."""
+
+    def test_page_labels_write_value_slots_and_clamp_indices(self):
+        import inspect
+        from zfc_extensions.features.photo import auto_lut_ui as alu
+        source = inspect.getsource(alu.prepare)
+        self.assertIn("{c('r1', MARK_SLOT)}add r1,r1,r5", source)
+        self.assertIn('cmp r7,#2;bls mode_ok;movs r7,#0', source)
+        self.assertIn('cmp r7,#16;bls slot_ok;movs r7,#0', source)
+
+    def test_draw_self_gates_to_liveview(self):
+        import inspect
+        from zfc_extensions.features.photo import auto_lut_ui as alu
+        self.assertIn('liveview_gate(plan.profile.data)', inspect.getsource(alu.prepare))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -272,7 +272,12 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
         for i in own_indexes[1:]
     }
 
+    declared = set(own_indexes)
+
     def declare(index):
+        if index in declared:
+            raise ValueError(f'Duplicate owned menu page index {index}')
+        declared.add(index)
         tables[index], metas[index] = plan.alloc(bytes(32)), plan.alloc(bytes(28))
         child_templates[index] = plan.alloc(struct.pack(
             '<11I', (index << 16) | 2, 0, 0, 0, tables[index], 0, 0, 0, 0, 0, metas[index],

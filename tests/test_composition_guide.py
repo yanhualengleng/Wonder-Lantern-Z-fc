@@ -20,7 +20,7 @@ class CompositionGuideTests(unittest.TestCase):
         self.assertIn('composition-guide', build.EXPERIMENTAL_FEATURES)
 
     def test_page_and_default(self):
-        self.assertEqual(guide.PAGE_INDEX, 989)
+        self.assertEqual(guide.PAGE_INDEX, 991)
         self.assertEqual(guide.ROWS, 4)
         self.assertEqual(len(guide.LABELS), 4)
         self.assertEqual(guide.DEFAULT, 0)
@@ -122,3 +122,33 @@ class CompositionGuideTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CompositionGuideCrashRegressionTests(unittest.TestCase):
+    """2026-12-27 camera crash: tapping Composition guide rebooted the body."""
+
+    def test_open_ensures_allocation_base_before_list_top(self):
+        import inspect
+        source = inspect.getsource(guide.prepare)
+        open_code = source.split("codes['compguide_open']")[1].split("codes['compguide_action']")[0]
+        self.assertIn("{call('ensure')}cmp r0,#0;beq done;{list_top(page_offset)}", open_code)
+
+    def test_open_does_no_ghost_file_io(self):
+        import inspect
+        source = inspect.getsource(guide.prepare)
+        open_code = source.split("codes['compguide_open']")[1].split("codes['compguide_action']")[0]
+        self.assertNotIn('compguide_ghost_load', open_code)
+
+    def test_page_labels_clamp_row_table_index(self):
+        import inspect
+        source = inspect.getsource(guide.prepare)
+        self.assertIn('cmp r5,#{count};blo row{idx}_idx;movs r5,#0', source)
+
+    def test_draw_self_gates_to_liveview(self):
+        import inspect
+        self.assertIn('liveview_gate(plan.profile.data)', inspect.getsource(guide.prepare))
+
+    def test_page_index_does_not_collide_with_custom_disp_detail(self):
+        from zfc_extensions.features.liveview import custom_disp_ui
+        self.assertNotEqual(guide.PAGE_INDEX, custom_disp_ui.DETAIL_INDEX)
+        self.assertNotEqual(guide.PAGE_INDEX, custom_disp_ui.PAGE_INDEX)
