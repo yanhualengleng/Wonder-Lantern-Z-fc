@@ -16,6 +16,9 @@ FEATURE_ORDER = (
     'skin-soften',
     'soft-focus',
     'photo-lut',
+    'auto-photo-lut',
+    'composition-guide',
+    'frame-probe',
     'film-grain',
     'date-stamp',
     'portrait-ui',
@@ -36,7 +39,7 @@ FEATURE_ORDER = (
 NEF_FIXED_FEATURES = ('nef-uncompressed', 'nef-compressed')
 NEF_COMPRESSION_FEATURES = ('nef-menu',) + NEF_FIXED_FEATURES
 IMU_FEATURES = ('gyro-evr', 'imu-embedding')
-EXPERIMENTAL_FEATURES = ('battery-percent',)
+EXPERIMENTAL_FEATURES = ('battery-percent', 'auto-photo-lut', 'composition-guide', 'frame-probe')  # experimental menu pages not camera-verified
 # Replaced in full by custom-disp (still available as standalone opt-in presets).
 SUPERSEDED_FEATURES = ('liveview-dual', 'level-type-a')
 FULL_FEATURES = tuple(
@@ -55,6 +58,9 @@ MENU_FEATURES = (
     'skin-soften',
     'soft-focus',
     'photo-lut',
+    'auto-photo-lut',
+    'composition-guide',
+    'frame-probe',
     'film-grain',
     'date-stamp',
     'portrait-ui',
@@ -142,6 +148,9 @@ def build(source, preset='full', *, tail_base=None, card=False, resident=None, r
             zebra='photo-zebra' in features,
             imenu='imenu-page2' in features,
             plut='photo-lut' in features,
+            autolut='auto-photo-lut' in features,
+            compguide='composition-guide' in features,
+            frameprobe='frame-probe' in features,
             soft='soft-focus' in features,
             skin='skin-soften' in features,
             grain='film-grain' in features,

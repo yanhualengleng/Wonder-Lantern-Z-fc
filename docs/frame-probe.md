@@ -1,0 +1,45 @@
+# Frame probe (G1 experiment)
+
+Experimental preset `frame-probe`, not included in `full`. Menu item
+"Frame probe (G1)" under Focus & display, Off by default, saved in
+`ZFC/WL.CFG` (tag WFP1). Page index 990; root/current text slots 222/223
+borrow the unused tail of the modules reservation (216..221 kept) and are
+not camera-verified.
+
+When On, the overlay samples the LCD luma plane about twice a second and
+draws an 18x12 grayscale thumbnail (40px cells over 720x480) at the top
+left, a green sample-count bar and a yellow read-elapsed bar below it.
+Between samples the cached thumbnail is redrawn. If any gate fails, a red
+status bar is drawn and no pixels are read.
+
+## Evidence levels
+
+- Descriptor and gating mirror `modules/af_tracker/af_tracker.c`
+  (`frame()`/`readable()`/`smp_ok()`): LCD descriptor `0x20144000`, size
+  field must be 720x480, pitch 720..2048 and 4-aligned, Y address inside
+  the four readable RAM ranges, SMP registry checks, cache invalidation via
+  `RANGE_SERVICE` (0x10035AAC) before reading. This is existing in-project
+  evidence from the AF tracker path.
+- This preset's sampling, thumbnail drawing and timing bars are new and
+  **not camera-verified**. Whether the sampled plane is the current live
+  view frame (freshness, tearing, buffer rotation) is exactly what G1 must
+  prove on camera.
+
+## Camera verification
+
+1. Default Off; toggle On and confirm the thumbnail appears, Off clears it.
+2. Point at a changing timecode/number display: thumbnail must follow the
+   current picture within about a second; count bar must keep advancing.
+3. Move a high-contrast edge quickly: check for tearing (mixed old/new
+   halves) in the thumbnail.
+4. Red bar means a gate failed (descriptor/SMP/range/cache service); note
+   the AF mode and display state when it happens.
+5. Half-press, burst, RAW+JPEG: no perceptible lag vs probe Off.
+6. Menu/playback/EVF/video: no leftover overlay; restart keeps selection.
+7. Coexistence with composition guide and auto photo LUT.
+
+## Removal / recovery
+
+Turn the toggle Off, or remove the SD-card patch (`ZFC/WL.PATCH`) / use
+`WL.SKIP` per the main README to return to stock behaviour. The probe only
+reads memory; it never writes the frame buffer or AF state.

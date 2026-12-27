@@ -5,7 +5,13 @@ STOCK_SLOTS = frozenset((*range(14), *range(20, 25), 26, 30, 31, 40, 59, 70, *ra
                          *range(79, 83), *range(84, 90), *range(100, 115), 177, *range(190, 200), 215))
 BLOCKS = dict(
     sound_group=(117, 1), zebra=(118, 7), stamp=(126, 19), sound=(145, 28),
-    nef=(178, 9), modules=(216, 8), video=(224, 11), aspect=(235, 17), portrait=(200, 11),
+    nef=(178, 9), modules=(216, 6), video=(224, 9), aspect=(235, 17), portrait=(200, 9),
+    # 209..210 are the unused tail of portrait diagnostics reservation. Not camera-verified.
+    compguide_root=(209, 1), compguide_value=(210, 1),
+    # 222..223 are the unused tail of the modules reservation (216..221 kept).
+    # Not camera-verified.
+    frameprobe_root=(222, 1), frameprobe_value=(223, 1),
+    autolut_root=(233, 1), autolut_value=(234, 1),
     gyro=(41, 13), trk3d=(60, 7), afcol=(32, 7),
     grain=(90, 9), plut=(54, 5), plut_st=(14, 2),
     fnkey=(16, 3), fnkey2=(27, 3), fnkey3=(75, 2), fnkey4=(115, 1),
@@ -46,8 +52,8 @@ def page_slots(name, rows):
 
 
 SHARED_POOLS = dict(
-    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp')),
-    choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst')),
+    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'compguide', 'frameprobe')),
+    choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut')),
 )
 _pooled = [slot for pool in SHARED_POOLS.values() for slot in pool['slots']]
 if len(set(_pooled)) != len(_pooled) or not set(_pooled) <= set(_high):
