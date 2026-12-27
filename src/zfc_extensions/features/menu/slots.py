@@ -32,7 +32,10 @@ HIGH_SLOT_COUNT = 300
 HIGH_BLOCKS = dict(
     aftrk=(256, 7),
     flock=(263, 15),
-    netpr=(278, 9),
+    netpr=(278, 3),
+    # 281..282 are the unused tail of the netpr reservation (278..280 kept;
+    # 283..286 belong to a parallel line). Not camera-verified.
+    cloud_root=(281, 1), cloud_value=(282, 1),
     plut_name=(287, 1),
     fn_plut=(288, 1),
     plut_rows=(289, 11),
@@ -53,7 +56,7 @@ def page_slots(name, rows):
 
 SHARED_POOLS = dict(
     choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'frameprobe', 'autolut', 'fnlut')),
-    choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut', 'compguide')),
+    choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut', 'compguide', 'cloud')),
 )
 _pooled = [slot for pool in SHARED_POOLS.values() for slot in pool['slots']]
 if len(set(_pooled)) != len(_pooled) or not set(_pooled) <= set(_high):

@@ -29,6 +29,7 @@ from ...host.photo_lut import (
     YF4_PAYLOAD_BYTES,
 )
 from . import date_stamp, photo_lut_hud as hud_art, photo_lut_log, photo_lut_popup as popup_art, photo_lut_smp
+from .cloud_color import TABLE_BYTES as CLOUD_TABLE_BYTES
 
 # Stock Z fc C 1.81 addresses
 MS_CLOCK = 0xC18EBB60
@@ -252,7 +253,7 @@ def _round(value, step):
 def ram_layout():
     """Offsets (64-aligned) of the writable buffers inside the RAM area, and its size."""
     from .photo_lut_hud import PICKER_PIXEL_BYTES
-    parts = (('banks', 8), ('popup_state', POPUP_STATE_BYTES), ('mipu_buf', MIPU_TOTAL_BYTES),
+    parts = (('banks', 8), ('popup_state', POPUP_STATE_BYTES), ('mipu_buf', CLOUD_TABLE_BYTES),
              ('cache', CACHE_BYTES), ('hdr_buf', YF4_HEADER_BYTES), ('hud_state', HUD_STATE_BYTES),
              ('stock_snap', SNAP_INSTANCES * STOCK_SNAP_BYTES), ('hud_pixels', PICKER_PIXEL_BYTES + 256))
     layout, offset = {}, 0
@@ -861,7 +862,8 @@ def _pool_and_load_asm(mipu_buf):
 
 def _slot_cache_and_hud_asm(mipu_buf, cache_addr, hdr_buf, off_str, empty_str,
                             font_addr, hud_state, ensure, plut_get, is_card, stock_snap,
-                            hud_pixels=0, hud_desc=0, picker_desc=0):
+                            hud_pixels=0, hud_desc=0, picker_desc=0, get=0,
+                            cloud_state_offset_cell=0):
     """Shared slot open/scan/preview/name/step helpers + flicker-free OpenVG live-view HUD & Picker."""
     hx, hy, hw, hh = hud_art.HUD_X, hud_art.HUD_Y, hud_art.HUD_W, hud_art.HUD_H
     htx, hty = hud_art.HUD_TEXT_X, hud_art.HUD_TEXT_Y
@@ -992,7 +994,13 @@ def _slot_cache_and_hud_asm(mipu_buf, cache_addr, hdr_buf, off_str, empty_str,
         'ap_clrex:clrex;'
         'ap_ref_ok:movs r7,#1;b ap_refresh;'
         f'ap_slot:cmp r5,#{LUT_SLOTS};bhi ap_fail;'
-        f'{c("r6", cache_addr)}ldr r0,[r6,#0];tst r0,#1;bne ap_cached;'
+        # Cloud mutual exclusion (RAM only; plut UI also clears + saves):
+        # applying a photo LUT slot clears cloud selected/loaded/status.
+        + (f'{c("r0", cloud_state_offset_cell)}ldr r0,[r0];cmp r0,#0;beq ap_cc_done;'
+           f'mov r12,r0;{n(get)}cmp r0,#0;beq ap_cc_done;add r0,r0,r12;'
+           'movs r1,#0;str r1,[r0];str r1,[r0,#12];str r1,[r0,#16];dmb ish;ap_cc_done:'
+           if cloud_state_offset_cell and get else '')
+        + f'{c("r6", cache_addr)}ldr r0,[r6,#0];tst r0,#1;bne ap_cached;'
         'tst r9,#1;bne ap_fail;'
         'movs r0,#0;bl plut_scan_slots;'
         f'ap_cached:subs r0,r5,#1;movw r1,#{CACHE_ENTRY_BYTES};mul r0,r0,r1;adds r0,#4;add r6,r6,r0;'
@@ -1538,7 +1546,7 @@ def _pool_listener_asm(get, state_offset, release_fn):
     )
 
 
-def _mipu_hook_asm(get, state_offset, mipu_buf, stock_snap, hud_state=None, tick_fn=None, popup_tick=None):
+def _mipu_hook_asm(get, state_offset, mipu_buf, stock_snap, hud_state=None, tick_fn=None, popup_tick=None, cloud_state_offset=0):
     """Hook at 0x100C9092(r0=mipu_handle, r1=param_struct, r2, r3) for 60fps MIPU Live View LUT preview.
 
     Only intercepts the 5 Live View / Video return addresses (MIPU0/1 init 0x42180802 and
@@ -1602,13 +1610,22 @@ def _mipu_hook_asm(get, state_offset, mipu_buf, stock_snap, hud_state=None, tick
         f'{c("r2", SNAP_DIAG)}ldr r0,[r1,r2];adds r0,#1;str r0,[r1,r2];'
         'mov r0,r5;bl plut_snap_stock;'
         f'{c("r0", mipu_buf)}ldr r0,[r0,#0];{c("r1", MIPU_MAGIC)}cmp r0,r1;bne mipu_chk_off;'
-        f'{n(get)}cmp r0,#0;beq mipu_chk_off;'
+        f'{n(get)}cmp r0,#0;beq mipu_chk_off;str r0,[sp,#80];'
         f'{c("r1", state_offset)}add r0,r0,r1;'
-        f'ldr r1,[r0,#{ST_SLOT}];cmp r1,#0;beq mipu_chk_off;cmp r1,#{LUT_SLOTS};bhi mipu_chk_off;'
+        f'ldr r1,[r0,#{ST_SLOT}];cmp r1,#0;beq {"mipu_cloud" if cloud_state_offset else "mipu_chk_off"};'
+        f'cmp r1,#{LUT_SLOTS};bhi {"mipu_cloud" if cloud_state_offset else "mipu_chk_off"};'
         f'ldr r2,[r0,#{ST_STRENGTH}];cmp r2,#3;it hi;movhi r2,#0;'
         'mov r0,r4;mov r1,r5;bl plut_mipu_overlay;b mipu_ret;'
+        # Cloud branch: photo LUT off and the selected cloud slot is loaded
+        # (state +12 status == 1, +16 loaded == +0 selected) -> same overlay
+        # at full strength. mipu_buf holds the 848 B cloud table.
+        + (f'mipu_cloud:ldr r0,[sp,#80];{c("r1", cloud_state_offset)}add r0,r0,r1;'
+           'ldr r1,[r0,#12];cmp r1,#1;bne mipu_chk_off;'
+           'ldr r1,[r0,#16];cmp r1,#0;beq mipu_chk_off;ldr r2,[r0];cmp r1,r2;bne mipu_chk_off;'
+           'movs r2,#0;mov r0,r4;mov r1,r5;bl plut_mipu_overlay;b mipu_ret;'
+           if cloud_state_offset else '')
         # LUT is OFF: if mipu_gen != applied_gen, restore stock CMAT + TONE + Y2C + HSL from stock_snap!
-        f'mipu_chk_off:{cur("r0")}ldr r1,[r0,#{SNAP_APPLIED}];ldr r2,[r0,#{SNAP_GEN}];cmp r1,r2;beq mipu_ret;'
+        + f'mipu_chk_off:{cur("r0")}ldr r1,[r0,#{SNAP_APPLIED}];ldr r2,[r0,#{SNAP_GEN}];cmp r1,r2;beq mipu_ret;'
         'mov r0,r4;bl plut_restore_stock;'
         'mipu_ret:cmp r8,#0;beq mipu_ret2;movs r0,#0;'
         'tst r8,#1;it ne;strne r0,[r5,#0x5c];tst r8,#2;it ne;strne r0,[r5,#0x78];tst r8,#4;it ne;strne r0,[r5,#0x68];'
@@ -1848,7 +1865,7 @@ def _mipu_hook_asm(get, state_offset, mipu_buf, stock_snap, hud_state=None, tick
 def build_core(address, get, state_offset, bitmap_addr, palette_addr, banks_addr, mipu_buf,
                cache_addr, hdr_buf, off_str, empty_str, font_addr, hud_state, ensure, plut_get, is_card, stock_snap,
                hud_pixels=0, hud_desc=0, picker_desc=0, popup_state=0, ram_offset=None, portrait_offset=None,
-               smp_job=0, log_append=0):
+               smp_job=0, log_append=0, cloud_state_offset_cell=0):
     """Assemble the Photo LUT hook + loader + NV16/NV12 kernels + cache/HUD as one block.
 
     Entry table:
@@ -1898,6 +1915,7 @@ def build_core(address, get, state_offset, bitmap_addr, palette_addr, banks_addr
             mipu_buf, cache_addr, hdr_buf, off_str, empty_str,
             font_addr, hud_state, ensure, plut_get, is_card, stock_snap,
             hud_pixels=hud_pixels, hud_desc=hud_desc, picker_desc=picker_desc,
+            get=get, cloud_state_offset_cell=cloud_state_offset_cell,
         )
         + _blend_asm()
         + ''.join(_apply_nv16_asm(shift) + _apply_nv12_asm(shift) for shift in TABLE_SHIFTS)
@@ -1951,7 +1969,7 @@ def add(plan, downstream=False):
     else:
         banks_addr = plan.alloc(bytes(8))
         popup_state = plan.alloc(bytes(POPUP_STATE_BYTES))
-        mipu_buf = plan.alloc(bytes(MIPU_TOTAL_BYTES))
+        mipu_buf = plan.alloc(bytes(CLOUD_TABLE_BYTES))
         cache_addr = plan.alloc(bytes(CACHE_BYTES))
         hdr_raw = plan.alloc(bytes(YF4_HEADER_BYTES + 64))
         hdr_buf = (hdr_raw + 63) & ~63  # 64-byte aligned: FS_READ uses DMA
@@ -1978,12 +1996,19 @@ def add(plan, downstream=False):
         photo_lut_smp.verify_stock(plan.image)
         smp_job = plan.alloc(bytes(photo_lut_smp.JOB_BYTES))
         log_append = photo_lut_log.add(plan, FS_OPEN, FS_CLOSE, CACHE_CLEAN)
+    cloud = plan.features.get('cloud_color')
+    if cloud:
+        import struct as _struct
+        plan.put(int(cloud['mipu_cell'], 16), _struct.pack('<I', mipu_buf))
+        plan.put(int(cloud['snap_cell'], 16), _struct.pack('<I', stock_snap))
+        plan.put(int(cloud['ram_offset_cell'], 16), _struct.pack('<I', ram_offset or 0))
     core_addr = plan.address
     core_code = build_core(
         core_addr, get, control['state_offset'], bitmap_addr, palette_addr, banks_addr, mipu_buf,
         cache_addr, hdr_buf, off_str, empty_str, font_addr, hud_state, ensure, plut_get, is_card, stock_snap,
         hud_pixels=hud_pixels, hud_desc=hud_desc, picker_desc=picker_desc, popup_state=popup_state,
         ram_offset=ram_offset, portrait_offset=portrait_offset, smp_job=smp_job, log_append=log_append,
+        cloud_state_offset_cell=int(cloud['state_offset_cell'], 16) if cloud else 0,
     )
     plan.alloc(core_code)
     hook_addr = core_addr + ENTRY_HOOK
@@ -2001,7 +2026,8 @@ def add(plan, downstream=False):
 
     # Install 60fps MIPU Live View / Video preview hook at 0x100C9092 (Still Capture untouched).
     mipu_addr = plan.address
-    mipu_src = _mipu_hook_asm(get, control['state_offset'], mipu_buf, stock_snap, popup_tick=core_addr + ENTRY_POPUP_TICK)
+    mipu_src = _mipu_hook_asm(get, control['state_offset'], mipu_buf, stock_snap, popup_tick=core_addr + ENTRY_POPUP_TICK,
+                              cloud_state_offset=cloud['state_offset'] if cloud else 0)
     if ram_offset is not None:
         mipu_src = ramify(mipu_src, ram_offset)
     mipu_code = assemble(mipu_src, mipu_addr, MIPU_HOOK_BYTES)
@@ -2057,7 +2083,8 @@ def add(plan, downstream=False):
         hud_state=hex(hud_state),
         hud_pixels=hex(hud_pixels),
         hud_desc=hex(hud_desc),
-        slots=LUT_SLOTS,
+        slots=LUT_SLOTS, mipu_buf_bytes=CLOUD_TABLE_BYTES,
+        cloud_color=bool(cloud),
         state_offset=control['state_offset'],
         call_sites=[hex(site) for site in date_stamp.CALL_SITES],
         pool_candidates=[hex(i) for i in POOL_CANDIDATES],

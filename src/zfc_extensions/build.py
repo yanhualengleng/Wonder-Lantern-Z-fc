@@ -17,6 +17,7 @@ FEATURE_ORDER = (
     'soft-focus',
     'photo-lut',
     'auto-photo-lut',
+    'cloud-color',
     'composition-guide',
     'frame-probe',
     'film-grain',
@@ -40,7 +41,7 @@ FEATURE_ORDER = (
 NEF_FIXED_FEATURES = ('nef-uncompressed', 'nef-compressed')
 NEF_COMPRESSION_FEATURES = ('nef-menu',) + NEF_FIXED_FEATURES
 IMU_FEATURES = ('gyro-evr', 'imu-embedding')
-EXPERIMENTAL_FEATURES = ('battery-percent', 'auto-photo-lut', 'composition-guide', 'frame-probe', 'fn-lut-dial')  # experimental menu pages not camera-verified
+EXPERIMENTAL_FEATURES = ('battery-percent', 'auto-photo-lut', 'cloud-color', 'composition-guide', 'frame-probe', 'fn-lut-dial')  # experimental menu pages not camera-verified
 # Replaced in full by custom-disp (still available as standalone opt-in presets).
 SUPERSEDED_FEATURES = ('liveview-dual', 'level-type-a')
 FULL_FEATURES = tuple(
@@ -60,6 +61,7 @@ MENU_FEATURES = (
     'soft-focus',
     'photo-lut',
     'auto-photo-lut',
+    'cloud-color',
     'composition-guide',
     'frame-probe',
     'film-grain',
@@ -107,6 +109,9 @@ def resolve_presets(preset='full'):
         raise ValueError('custom-disp includes per-page Type A level: do not also select level-type-a')
     if 'level-type-a' in features and 'focus-lock' not in features:
         raise ValueError('level-type-a requires focus-lock')
+    # Cloud color rides the photo LUT MIPU preview path (plut_mipu_overlay).
+    if 'cloud-color' in features:
+        features.add('photo-lut')
     # Fn+dial LUT cycling shares the Fn dequeue hook and the plut state.
     if 'fn-lut-dial' in features:
         features.update(('photo-lut', 'iso-double-click'))
@@ -154,6 +159,7 @@ def build(source, preset='full', *, tail_base=None, card=False, resident=None, r
             imenu='imenu-page2' in features,
             plut='photo-lut' in features,
             autolut='auto-photo-lut' in features,
+            cloud='cloud-color' in features,
             compguide='composition-guide' in features,
             frameprobe='frame-probe' in features,
             soft='soft-focus' in features,

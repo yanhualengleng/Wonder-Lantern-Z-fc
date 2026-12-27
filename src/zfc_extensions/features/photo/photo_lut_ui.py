@@ -135,12 +135,15 @@ def prepare(plan, f, resources, allocation_size):
         f'movs r0,#2;{c("r1", PAGE_INDEX)}{n(UI_OPEN_PAGE)}'
         'done:movs r0,#0;add sp,#24;pop {r4-r6,pc};'
     )
+    # Cloud color mutual exclusion: selecting a photo LUT slot clears cloud.
+    cloud_clear = (f'cmp r1,#0;beq cc_done;push {{r1}};{n(f["cloud_clear"])}pop {{r1}};cc_done:'
+                   if 'cloud_clear' in f else '')
     codes['plut_action'] = (
         f'push {{r4-r7,lr}};sub sp,#28;mov r4,r0;'
         f'ldrh r5,[r4,#22];ldrh r0,[r4,#24];add r5,r5,r0;'
         f'{call("plut_get")}movs r6,r0;beq redraw;'
         f'mov r0,sp;{call("plut_list")}mov r7,r0;cmp r5,r7;bhs redraw;ldrb r1,[sp,r5];'
-        f'str r1,[r6];dmb ish;{call("plut_save")}cmp r0,#1;beq preview;'
+        f'str r1,[r6];dmb ish;{cloud_clear}{call("plut_save")}cmp r0,#1;beq preview;'
         f'mov r0,r4;{call("show_error")}b done;'
         f'preview:{ui_preview("back")}'
         'ldr r1,[r6];cmp r1,#0;bne back;movs r0,#0;str r0,[r6,#24];'
@@ -157,7 +160,9 @@ def prepare(plan, f, resources, allocation_size):
     )
     codes['plut_select'] = (
         f'push {{r4-r6,lr}};mov r5,r0;movs r4,#0;cmp r5,#{len(SLOTS) - 1};bhi done;'
-        f'{call("plut_get")}cmp r0,#0;beq done;mov r6,r0;str r5,[r6];dmb ish;{call("plut_save")}'
+        f'{call("plut_get")}cmp r0,#0;beq done;mov r6,r0;str r5,[r6];dmb ish;'
+        + (f'cmp r5,#0;beq cc2_done;{n(f["cloud_clear"])}cc2_done:' if 'cloud_clear' in f else '')
+        + f'{call("plut_save")}'
         f'{ui_preview("chosen")}'
         'cmp r5,#0;bne chosen;movs r0,#0;str r0,[r6,#24];'
         'chosen:movs r4,#1;done:mov r0,r4;pop {r4-r6,pc};'
