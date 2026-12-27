@@ -32,7 +32,9 @@ HIGH_SLOT_COUNT = 300
 HIGH_BLOCKS = dict(
     aftrk=(256, 7),
     flock=(263, 15),
-    netpr=(278, 9),
+    netpr=(278, 3),
+    # 281..284 reserved for a parallel line; 285/286 live-probe (not camera-verified).
+    liveprobe_root=(285, 1), liveprobe_value=(286, 1),
     plut_name=(287, 1),
     fn_plut=(288, 1),
     plut_rows=(289, 11),
@@ -52,7 +54,7 @@ def page_slots(name, rows):
 
 
 SHARED_POOLS = dict(
-    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'frameprobe', 'autolut', 'fnlut')),
+    choice2=dict(slots=(256, 258, 259, 260, 261), pages=('aftrk', 'level', 'isodbl', 'soft', 'cdisp', 'frameprobe', 'autolut', 'fnlut', 'liveprobe')),
     choice6=dict(slots=(263, *range(266, 278)), pages=('flock', 'skin', 'status', 'cdisp', 'plut', 'plutst', 'autolut', 'compguide')),
 )
 _pooled = [slot for pool in SHARED_POOLS.values() for slot in pool['slots']]
