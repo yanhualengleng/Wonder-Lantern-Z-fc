@@ -28,7 +28,7 @@ HOOK_SITES = (
 CATEGORIES = (
     ('photo', 'Photo', ('aspect', 'zebra', 'nef', 'isodbl')),
     ('effects', 'Image effects', ('plut', 'plutst', 'autolut', 'fnlut', 'soft', 'skin', 'grain', 'stamp')),
-    ('focus', 'Focus & display', ('trk3d', 'afcol', 'aftrk', 'flock', 'level', 'cdisp', 'portrait', 'compguide', 'frameprobe')),
+    ('focus', 'Focus & display', ('trk3d', 'afcol', 'aftrk', 'flock', 'level', 'cdisp', 'portrait', 'compguide', 'frameprobe', 'night')),
     ('video', 'Video', ('bitrate', 'gyro')),
     ('sound', None, ('sound',)),
     ('lab', 'Experimental', ('modules', 'mods')),
@@ -138,14 +138,14 @@ def seed_record(plan, menu_object, callback, name):
 
 def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=False, stamp=False,
         grain=False, plut=False, autolut=False, soft=False, skin=False, portrait=False, nef=False, gyro=False,
-        trk3d=False, afcol=False, aftrk=False, flock=False, level=False, cdisp=False, compguide=False, frameprobe=False, isodbl=False, fnlut=False,
+        trk3d=False, afcol=False, aftrk=False, flock=False, level=False, cdisp=False, compguide=False, frameprobe=False, night=False, isodbl=False, fnlut=False,
         fnkey=False, imenu=False, aspect_mask=False, aspect_native_lv=False, build_tag='zfc-dev',
         resident_id=None, feature_count=None):
     if cdisp and level:
         raise ValueError('Custom DISP replaces the standalone Level type page: choose one')
     grouped = bool(menu_tab or bitrate or aspect or zebra or fnkey or imenu or stamp or grain or plut
                    or autolut or soft or skin or portrait or nef or gyro or trk3d or afcol or aftrk or flock
-                   or level or cdisp or compguide or frameprobe or isodbl or fnlut)
+                   or level or cdisp or compguide or frameprobe or night or isodbl or fnlut)
     if not (sound or grouped):
         raise ValueError('The extension menu needs shutter-sound or at least one feature page')
     if sound:
@@ -194,7 +194,7 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
         bitrate=bitrate, aspect=aspect, zebra=zebra, fnkey=fnkey, stamp=stamp, grain=grain,
         plut=plut, plutst=plut, autolut=autolut and plut, soft=soft, skin=skin, portrait=portrait, nef=nef, gyro=gyro,
         trk3d=trk3d, afcol=afcol, aftrk=aftrk, flock=flock, level=level, cdisp=cdisp,
-        isodbl=isodbl, fnlut=fnlut and plut, compguide=compguide, frameprobe=frameprobe, sound=sound and grouped,
+        isodbl=isodbl, fnlut=fnlut and plut, compguide=compguide, frameprobe=frameprobe, night=night, sound=sound and grouped,
     ).items() if on}
     root_keys, categories = root_layout(present) if grouped else ([], [])
     card = bool(getattr(plan, 'card', False))
@@ -383,6 +383,9 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
     if frameprobe:
         from ..photo import frame_probe_ui as fpu
         register('frameprobe', fpu, fpu.ROWS, restore=('frameprobe_restore',))
+    if night:
+        from ..photo import night_focus_ui as nfu
+        register('night', nfu, nfu.ROWS, restore=('night_restore',))
     if isodbl:
         from ..photo import iso_double_click_ui as idu
         register('isodbl', idu, idu.ROWS, restore=('isodbl_restore',))
