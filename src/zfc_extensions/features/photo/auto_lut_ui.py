@@ -146,7 +146,7 @@ def prepare(plan, f, resources, allocation_size):
         # Scene: 0 portrait 1 contrast 2 dark 3 wide 4 general; cand/confirmed stored +1.
         plan.put(draw, assemble(f"""push {{r4-r11,lr}};sub sp,#32;{liveview_gate(plan.profile.data)}{call('autolut_get')}cmp r0,#0;beq done;mov r9,r0;ldr r4,[r9];cmp r4,#1;blo done;cmp r4,#2;bhi done;
             {c('r0',ms_clock)}ldr r10,[r0];
-            ldr r0,[r9,#60];cmp r0,r4;beq mode_same;str r4,[r9,#60];movs r0,#0;str r0,[r9,#44];str r0,[r9,#28];str r0,[r9,#24];
+            ldr r0,[r9,#60];cmp r0,r4;beq mode_same;str r4,[r9,#60];movs r0,#0;str r0,[r9,#64];str r0,[r9,#44];str r0,[r9,#28];str r0,[r9,#24];
             mode_same:ldr r0,[r9,#16];subs r0,r10,r0;movw r1,#250;cmp r0,r1;blo draw_bar;str r10,[r9,#16];
             # faces kind=1
             {c('r5',0xC2597990)}ldr r6,[r5,#0x38];cmp r6,#0;blt tick_done;cmp r6,#8;bgt tick_done;movs r7,#0;movs r8,#0;add r5,r5,#0x3c;
@@ -176,9 +176,9 @@ def prepare(plan, f, resources, allocation_size):
             # slot for scene r5 from packed config
             ldr r1,[r9,#4];movs r2,#5;mul r2,r5,r2;lsr r1,r1,r2;and r1,r1,#31;cmp r1,#16;bhi tick_done;mov r8,r1;
             {n(plut_get) if plut_get else 'movs r0,#0;'}cmp r0,#0;beq tick_done;mov r11,r0;
-            ldr r0,[r11];ldr r1,[r9,#40];cmp r1,#0;beq manual_ok;cmp r0,r1;beq manual_ok;movs r0,#1;str r0,[r9,#44];b tick_done;
-            manual_ok:cmp r0,r8;beq tick_done;
-            str r8,[r11];dmb ish;str r8,[r9,#40];str r10,[r9,#36];
+            ldr r0,[r11];ldr r1,[r9,#64];cmp r1,#0;beq manual_ok;ldr r1,[r9,#40];cmp r0,r1;beq manual_ok;movs r0,#1;str r0,[r9,#44];b tick_done;
+            manual_ok:str r10,[r9,#36];cmp r0,r8;bne do_switch;str r8,[r9,#40];movs r0,#1;str r0,[r9,#64];b tick_done;do_switch:
+            str r8,[r11];dmb ish;str r8,[r9,#40];movs r0,#1;str r0,[r9,#64];
             {c('r3',plut_core_cell) if plut_core_cell else 'movs r3,#0;'}ldr r3,[r3];cmp r3,#0;beq tick_done;adds r3,#17;mov r0,r11;mov r1,r8;movs r2,#1;blx r3;
             tick_done:
             draw_bar:{c('r0',blend)}movs r1,#0;{n(geti)}str r0,[sp];{c('r0',blend_src)}movs r1,#0;{n(geti)}str r0,[sp,#4];
