@@ -225,7 +225,7 @@ def add(plan, sound=False, menu_tab=False, bitrate=False, aspect=False, zebra=Fa
     )
     native_menus = tuple(menu for menu in NATIVE_MENUS if any(native_flags.get(k) for k in menu[3]))
     if native_menus:
-        sizes.update(row=768)
+        sizes.update(row=1024)
         for name, _, _, keys in native_menus:
             sizes[f'select_{name}'] = 128
             sizes[f'init_{name}'] = 128
